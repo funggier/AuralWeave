@@ -1,8 +1,16 @@
-﻿{
-    "SchemaVersion":  1,
+{
+    "SchemaVersion":  2,
     "Id":  "recording-signal",
-    "Name":  "Recording noise / general signal",
-    "Description":  "Conjoined Burgers: recording-related noise and general signal",
-    "Source":  "https://github.com/GregorR/rnnoise-models",
-    "License":  "Publisher states model data not subject to copyright (see README)"
+    "Name":  "conjoined-burgers-2018-08-28",
+    "Description":  "General use in a reasonable recording environment. Fans, AC, computers, etc.",
+    "Source":  "https://github.com/GregorR/rnnoise-models/tree/3eee541a283fd3b8f81b85b1748e3b9ccbefa04d/conjoined-burgers-2018-08-28",
+    "License":  "Publisher states these model weights are not subject to copyright (see upstream README)",
+    "Publisher":  "GregorR",
+    "ModelName":  "conjoined-burgers",
+    "ModelVersion":  null,
+    "TrainingSuite":  "conjoined-burgers-2018-08-28",
+    "OriginalFileName":  "cb.rnnn",
+    "SourceRevision":  "3eee541a283fd3b8f81b85b1748e3b9ccbefa04d",
+    "ModelFormatVersion":  1,
+    "Sha256":  "F1357C4E5BE9DEE8467BEAD486DFCED2D75B640C26AD0B594FA7F102322371D9"
 }

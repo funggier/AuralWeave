@@ -1,8 +1,16 @@
-﻿{
-    "SchemaVersion":  1,
+{
+    "SchemaVersion":  2,
     "Id":  "recording-voice",
-    "Name":  "Recording noise / voice",
-    "Description":  "Beguiling Drafter: recording-related noise and voice including laughter",
-    "Source":  "https://github.com/GregorR/rnnoise-models",
-    "License":  "Publisher states model data not subject to copyright (see README)"
+    "Name":  "beguiling-drafter-2018-08-30",
+    "Description":  "Voice in a reasonable recording environment. Fans, AC, computers, etc.",
+    "Source":  "https://github.com/GregorR/rnnoise-models/tree/3eee541a283fd3b8f81b85b1748e3b9ccbefa04d/beguiling-drafter-2018-08-30",
+    "License":  "Publisher states these model weights are not subject to copyright (see upstream README)",
+    "Publisher":  "GregorR",
+    "ModelName":  "beguiling-drafter",
+    "ModelVersion":  null,
+    "TrainingSuite":  "beguiling-drafter-2018-08-30",
+    "OriginalFileName":  "bd.rnnn",
+    "SourceRevision":  "3eee541a283fd3b8f81b85b1748e3b9ccbefa04d",
+    "ModelFormatVersion":  1,
+    "Sha256":  "AE3F7411E1E6A884F839A4A145C394408398F09854DBC1216EE02FAAFC98A17B"
 }

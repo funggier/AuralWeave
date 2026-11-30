@@ -328,8 +328,95 @@ try
             "incompatible RNNoise model is rejected without modifying registry");
     }
     var installed = registry.Install(source, _ => true);
-    Verify(installed.Id == "testing" && registry.ResolvePath("testing") == installed.Path &&
-           registry.List().Count == 2, "RNNoise module installs and is discovered without compilation");
+    Verify(installed.Id is not null && installed.Id.StartsWith("testing-", StringComparison.Ordinal) &&
+           installed.Metadata is { SchemaVersion: 2, ModelFormatVersion: 1 } &&
+           installed.Metadata.Sha256 is { Length: 64 } &&
+           registry.ResolvePath(installed.Id) == installed.Path &&
+           registry.List().Count == 2,
+        "RNNoise model install pins exact SHA-256 and has a revision-qualified module ID");
+    Verify(installed.Metadata?.ModelVersion is null &&
+           installed.Details.Contains("Not published / unknown") &&
+           installed.Details.Contains("User supplied"),
+        "Unverified imported weights never receive a fictitious publisher or version");
+    var originalId = installed.Id!;
+    Verify(registry.Install(source, _ => true).Id == originalId &&
+           registry.List().Count == 2,
+        "Reimporting identical weights does not create a duplicate model");
+
+    // A later release may reuse the same filename but have different weights.
+    File.WriteAllText(source, "rnnoise-nu model file version 1\n" + new string('1', 500));
+    var newer = registry.Install(source, _ => true);
+    Verify(newer.Id is not null && newer.Id != originalId &&
+           registry.List().Count == 3 &&
+           File.Exists(registry.ResolvePath(originalId)),
+        "Same source filename with new weight revision installs separately");
+    var newerId = newer.Id!;
+    File.AppendAllText(registry.ResolvePath(newerId), "changed");
+    try
+    {
+        registry.ResolvePath(newerId);
+        throw new Exception("Tampered RNNoise model still matched pinned version");
+    }
+    catch (FileNotFoundException)
+    {
+        Verify(true, "Tampered weights cannot masquerade as a pinned RNNoise revision");
+    }
+    File.WriteAllText(registry.Root + Path.DirectorySeparatorChar + newerId +
+        Path.DirectorySeparatorChar + RnnoiseModelCatalog.WeightFile,
+        File.ReadAllText(source));
+
+    // A self-describing module supplies the *actual* upstream metadata.
+    var moduleSource = Path.Combine(modelTestRoot, "publisher-module");
+    Directory.CreateDirectory(moduleSource);
+    var moduleWeights = Path.Combine(moduleSource, RnnoiseModelCatalog.WeightFile);
+    File.WriteAllText(moduleWeights,
+        "rnnoise-nu model file version 1\n" + new string('2', 500));
+    var moduleHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        File.ReadAllBytes(moduleWeights)));
+    var sourceManifest = new RnnoiseModelManifest(2, "publisher-model",
+        "publisher-model-2026-11-30", "Publisher specified intended environment",
+        "https://example.org/publisher/model", "Publisher license",
+        Publisher: "Original Author", ModelName: "publisher-model",
+        ModelVersion: "2.4.0", TrainingSuite: "publisher-model-2026-11-30",
+        OriginalFileName: "latest.rnnn", SourceRevision: "123456abcdef",
+        ModelFormatVersion: 1, Sha256: moduleHash);
+    var manifestPath = Path.Combine(moduleSource, RnnoiseModelCatalog.ManifestFile);
+    File.WriteAllText(manifestPath,
+        System.Text.Json.JsonSerializer.Serialize(sourceManifest));
+    try
+    {
+        File.WriteAllText(manifestPath, System.Text.Json.JsonSerializer.Serialize(
+            sourceManifest with { Sha256 = new string('A', 64) }));
+        registry.InstallModule(manifestPath, _ => true);
+        throw new Exception("Invalid source manifest checksum unexpectedly accepted");
+    }
+    catch (InvalidDataException)
+    {
+        Verify(true, "Manifest hash mismatch rejects untrusted module data");
+    }
+    File.WriteAllText(manifestPath, System.Text.Json.JsonSerializer.Serialize(sourceManifest));
+
+    var described = registry.InstallModule(manifestPath, _ => true);
+    Verify(described.Metadata is { Publisher: "Original Author", ModelVersion: "2.4.0" } &&
+           described.DisplayName.Contains("publisher-model-2026-11-30") &&
+           described.DisplayName.Contains("version 2.4.0") &&
+           described.Details.Contains("123456abcdef"),
+        "Manifest-supplied publisher/model/version/suite/commit metadata is retained and displayed");
+
+    // The same declared ID but a *different revision* must never overwrite it.
+    File.WriteAllText(moduleWeights,
+        "rnnoise-nu model file version 1\n" + new string('3', 500));
+    var revisedHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+        File.ReadAllBytes(moduleWeights)));
+    File.WriteAllText(manifestPath, System.Text.Json.JsonSerializer.Serialize(
+        sourceManifest with { ModelVersion = "2.5.0", Sha256 = revisedHash }));
+    var nextVersion = registry.InstallModule(manifestPath, _ => true);
+    Verify(nextVersion.Id != described.Id &&
+           nextVersion.Metadata?.ModelVersion == "2.5.0" &&
+           registry.ResolvePath(described.Id!) == described.Path,
+        "Upstream updates sharing an ID install beside the previous version");
+    Verify(registry.Install(moduleWeights, _ => true).Id == nextVersion.Id,
+        "Selecting model.rnnn from a module folder retains its matching manifest");
 
     var modularFilter = new FilterStage(Guid.NewGuid(), FilterKind.RnnoiseStandard,
         RnnoiseModelId: installed.Id);
@@ -350,9 +437,16 @@ try
     {
         Verify(true, "schema v6 does not silently reinterpret RNNoise module IDs");
     }
-    registry.Remove("testing");
-    Verify(registry.List().Count == 1 && restoredModule.RnnoiseModelId == "testing",
-        "RNNoise module removal preserves preset identity and Standard remains");
+    registry.Remove(originalId);
+    Verify(registry.List().All(m => m.Id != originalId) &&
+           restoredModule.RnnoiseModelId == originalId &&
+           registry.List().Any(m => m.Id == newerId),
+        "RNNoise module removal preserves preset identity and newer revisions");
+    registry.Remove(newerId);
+    registry.Remove(described.Id!);
+    registry.Remove(nextVersion.Id!);
+    Verify(registry.List() is [{ BuiltIn: true }],
+        "Only the unremovable built-in Standard remains after model removals");
     try
     {
         registry.Remove("standard");

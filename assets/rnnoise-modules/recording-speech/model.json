@@ -1,8 +1,16 @@
-﻿{
-    "SchemaVersion":  1,
+{
+    "SchemaVersion":  2,
     "Id":  "recording-speech",
-    "Name":  "Recording noise / speech",
-    "Description":  "Somnolent Hogwash: recording-related noise and spoken words",
-    "Source":  "https://github.com/GregorR/rnnoise-models",
-    "License":  "Publisher states model data not subject to copyright (see README)"
+    "Name":  "somnolent-hogwash-2018-09-01",
+    "Description":  "Speech in a reasonable recording environment. Fans, AC, computers, etc. Excludes non-speech human sounds such as laughter and coughing.",
+    "Source":  "https://github.com/GregorR/rnnoise-models/tree/3eee541a283fd3b8f81b85b1748e3b9ccbefa04d/somnolent-hogwash-2018-09-01",
+    "License":  "Publisher states these model weights are not subject to copyright (see upstream README)",
+    "Publisher":  "GregorR",
+    "ModelName":  "somnolent-hogwash",
+    "ModelVersion":  null,
+    "TrainingSuite":  "somnolent-hogwash-2018-09-01",
+    "OriginalFileName":  "sh.rnnn",
+    "SourceRevision":  "3eee541a283fd3b8f81b85b1748e3b9ccbefa04d",
+    "ModelFormatVersion":  1,
+    "Sha256":  "70BB6685EB0C2A1D18E2918DCA3FBFBD39317010B1802EB1B6EA73A92F3FDEC0"
 }

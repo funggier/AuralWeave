@@ -36,7 +36,7 @@ public partial class MainWindow
         {
             ItemsSource = choices,
             SelectedItem = selected,
-            DisplayMemberPath = nameof(RnnoiseModelInfo.Name),
+            DisplayMemberPath = nameof(RnnoiseModelInfo.DisplayName),
             ToolTip = "Each RNNoise card chooses its own model module"
         };
         Grid.SetColumn(picker, 1);
@@ -64,19 +64,23 @@ public partial class MainWindow
         {
             var dialog = new OpenFileDialog
             {
-                Title = "Install RNNoise model (.rnnn)",
-                Filter = "RNNoise model (*.rnnn)|*.rnnn",
+                Title = "Install RNNoise weights or a versioned module",
+                Filter = "RNNoise module (*.json;*.rnnn)|*.json;*.rnnn|Module manifest (model.json)|model.json|RNNoise weights (*.rnnn)|*.rnnn",
                 CheckFileExists = true,
                 Multiselect = false
             };
             if (dialog.ShowDialog(this) != true) return;
             try
             {
-                var model = _rnnoiseModels.Install(dialog.FileName,
-                    NativeWasapiAudioRoute.ValidateRnnoiseModel);
+                var model = Path.GetExtension(dialog.FileName)
+                    .Equals(".json", StringComparison.OrdinalIgnoreCase)
+                    ? _rnnoiseModels.InstallModule(dialog.FileName,
+                        NativeWasapiAudioRoute.ValidateRnnoiseModel)
+                    : _rnnoiseModels.Install(dialog.FileName,
+                        NativeWasapiAudioRoute.ValidateRnnoiseModel);
                 QueueFilterSettings(filter.Id, stage => stage with { RnnoiseModelId = model.Id });
                 RefreshFilterRows();
-                Status($"Installed RNNoise module: {model.Name}.");
+                Status($"Installed RNNoise module: {model.DisplayName}.");
             }
             catch (Exception ex)
             {
@@ -121,6 +125,6 @@ public partial class MainWindow
         panel.Children.Add(actions);
         panel.Children.Add(MutedText(selected.Path is null && selected.Id is not null
             ? "Missing model: the filter retains its preset reference until you choose another."
-            : selected.Description + " · 48 kHz / 10 ms frames"));
+            : selected.Details + "\nProcessing: 48 kHz / 10 ms frames"));
     }
 }

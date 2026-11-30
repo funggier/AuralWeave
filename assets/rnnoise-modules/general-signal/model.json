@@ -1,8 +1,16 @@
-﻿{
-    "SchemaVersion":  1,
+{
+    "SchemaVersion":  2,
     "Id":  "general-signal",
-    "Name":  "General noise / general signal",
-    "Description":  "Marathon Prescription: general background noise and general signal",
-    "Source":  "https://github.com/GregorR/rnnoise-models",
-    "License":  "Publisher states model data not subject to copyright (see README)"
+    "Name":  "marathon-prescription-2018-08-29",
+    "Description":  "General use in a noisy recording environment.",
+    "Source":  "https://github.com/GregorR/rnnoise-models/tree/3eee541a283fd3b8f81b85b1748e3b9ccbefa04d/marathon-prescription-2018-08-29",
+    "License":  "Publisher states these model weights are not subject to copyright (see upstream README)",
+    "Publisher":  "GregorR",
+    "ModelName":  "marathon-prescription",
+    "ModelVersion":  null,
+    "TrainingSuite":  "marathon-prescription-2018-08-29",
+    "OriginalFileName":  "mp.rnnn",
+    "SourceRevision":  "3eee541a283fd3b8f81b85b1748e3b9ccbefa04d",
+    "ModelFormatVersion":  1,
+    "Sha256":  "4E84A448A4BAF937992AAF4D10C8258007EC5D24219B6647DFD5FB4B563AD231"
 }

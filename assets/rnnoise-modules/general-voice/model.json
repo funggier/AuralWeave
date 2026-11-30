@@ -1,8 +1,16 @@
-﻿{
-    "SchemaVersion":  1,
+{
+    "SchemaVersion":  2,
     "Id":  "general-voice",
-    "Name":  "General noise / voice",
-    "Description":  "Leavened Quisling: general background noise and voice including laughter",
-    "Source":  "https://github.com/GregorR/rnnoise-models",
-    "License":  "Publisher states model data not subject to copyright (see README)"
+    "Name":  "leavened-quisling-2018-08-31",
+    "Description":  "Voice in a noisy recording environment.",
+    "Source":  "https://github.com/GregorR/rnnoise-models/tree/3eee541a283fd3b8f81b85b1748e3b9ccbefa04d/leavened-quisling-2018-08-31",
+    "License":  "Publisher states these model weights are not subject to copyright (see upstream README)",
+    "Publisher":  "GregorR",
+    "ModelName":  "leavened-quisling",
+    "ModelVersion":  null,
+    "TrainingSuite":  "leavened-quisling-2018-08-31",
+    "OriginalFileName":  "lq.rnnn",
+    "SourceRevision":  "3eee541a283fd3b8f81b85b1748e3b9ccbefa04d",
+    "ModelFormatVersion":  1,
+    "Sha256":  "1957528B752799FDDF06270BC5469AF7CF54C3BADC358544AE2ABED730943FF9"
 }
