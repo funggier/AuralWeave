@@ -70,6 +70,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $root 'docs\PREVIEW_NOTES.md') -Destination (Join-Path $target 'PREVIEW_NOTES.md') -Force
         Copy-Item -LiteralPath (Join-Path $root 'docs\THIRD_PARTY_NOTICES.md') -Destination (Join-Path $target 'THIRD_PARTY_NOTICES.md') -Force
         Copy-Item -LiteralPath (Join-Path $root 'docs\RNNOISE_MODULES.md') -Destination (Join-Path $target 'RNNOISE_MODULES.md') -Force
+        Copy-Item -LiteralPath (Join-Path $root 'docs\RNNOISE_INTEGRATION.md') -Destination (Join-Path $target 'RNNOISE_INTEGRATION.md') -Force
 
         if (!(Test-Path -LiteralPath (Join-Path $target 'AuralWeave.exe'))) {
             throw 'Portable publish did not produce AuralWeave.exe'

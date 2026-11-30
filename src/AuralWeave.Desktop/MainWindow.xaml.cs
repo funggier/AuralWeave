@@ -603,7 +603,8 @@ public partial class MainWindow : Window
         Grid.SetColumn(slider, 1);
         row.Children.Add(slider);
 
-        string Format(double amount) => unit == ":1" ? $"{amount:0.##}:1" : $"{amount:0.##} {unit}";
+        string Format(double amount) => unit == ":1" ? $"{amount:0.##}:1" :
+            unit == "%" ? $"{amount:0.#}%" : $"{amount:0.##} {unit}";
         var level = new TextBlock
         {
             Text = Format(slider.Value),

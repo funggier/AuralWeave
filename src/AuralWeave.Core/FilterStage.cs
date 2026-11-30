@@ -18,6 +18,16 @@ public enum FilterKind
     Vst2 = 10
 }
 
+// ABI choices: zero is the default High Quality FIR, including old filter presets.
+public enum RnnoiseResamplingQuality
+{
+    HighQuality = 0,
+    LegacyLinear = 1,
+    Balanced = 2,
+    MaximumQuality = 3
+}
+
+// High-band mix is a continuous percentage, 0 = completely disabled.
 public sealed record EqualizerSettings(float LowDb, float MidDb, float HighDb)
 {
     public static EqualizerSettings Flat { get; } = new(0f, 0f, 0f);
@@ -49,7 +59,9 @@ public sealed record FilterStage(
     ImmutableArray<float>? BandGainsDb = null,
     VstPluginReference? VstPlugin = null,
     bool VstCommonFiles = false,
-    string? RnnoiseModelId = null)
+    string? RnnoiseModelId = null,
+    RnnoiseResamplingQuality RnnoiseQuality = RnnoiseResamplingQuality.HighQuality,
+    float RnnoiseHighBandPercent = 0f)
 {
     public static int ExtendedEqualizerBandCount(FilterKind kind) => kind switch
     {
@@ -87,6 +99,12 @@ public static class FilterStageRules
                 (stage.RnnoiseModelId is not null &&
                  (stage.Kind != FilterKind.RnnoiseStandard ||
                   !RnnoiseModelCatalog.IsValidId(stage.RnnoiseModelId))) ||
+                !Enum.IsDefined(stage.RnnoiseQuality) ||
+                !float.IsFinite(stage.RnnoiseHighBandPercent) ||
+                stage.RnnoiseHighBandPercent is < 0f or > 100f ||
+                (stage.Kind != FilterKind.RnnoiseStandard &&
+                 (stage.RnnoiseQuality != RnnoiseResamplingQuality.HighQuality ||
+                  stage.RnnoiseHighBandPercent != 0f)) ||
                 (stage.VstPlugin is { } plugin && (stage.Kind != FilterKind.Vst2 || !plugin.IsValid())))
                 throw new ArgumentException("Invalid filter configuration.");
 

@@ -27,7 +27,14 @@ bool valid_filter_spec(const FilterSpec& spec) noexcept {
     const auto& [second, third, fourth, fifth, sixth, seventh] = spec.additional;
     switch (spec.kind) {
         case FilterKind::gain: return spec.parameter >= 0.0F && spec.parameter <= 2.0F;
-        case FilterKind::rnnoise: return spec.parameter == 0.0F;
+        case FilterKind::rnnoise:
+            // Use otherwise-unused v5 parameter lanes for RNNoise options.
+            // Zero remains safe for all legacy native callers.
+            return spec.parameter == 0.0F &&
+                second >= 0.0F && second <= 3.0F && std::floor(second) == second &&
+                third >= 0.0F && third <= 100.0F &&
+                fourth == 0.0F && fifth == 0.0F &&
+                sixth == 0.0F && seventh == 0.0F;
         case FilterKind::noise_gate: return spec.parameter >= -80.0F && spec.parameter <= 0.0F;
         case FilterKind::limiter: return spec.parameter >= -24.0F && spec.parameter <= 0.0F;
         case FilterKind::equalizer:
@@ -64,7 +71,9 @@ FilterChain::FilterChain(std::uint32_t sample_rate, std::uint16_t channels,
         switch (spec.kind) {
             case FilterKind::rnnoise:
                 stage.noise = std::make_unique<RnnoiseProcessor>(sample_rate, channels,
-                                                                 spec.rnnoise_model_path);
+                                                                 spec.rnnoise_model_path,
+                                                                 static_cast<int>(second),
+                                                                 third);
                 break;
             case FilterKind::equalizer:
             case FilterKind::equalizer_5_band:

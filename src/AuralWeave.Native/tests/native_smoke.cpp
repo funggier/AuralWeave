@@ -250,6 +250,132 @@ int wmain(int argc, wchar_t* argv[]) {
                std::fabs(up_output[1] - .5F) < .00001F,
                "mono input maps to stereo output");
 
+        // Windowed-sinc resampling must reject out-of-band noise that would
+        // fold into the 48-kHz RNNoise input under plain linear decimation.
+        for (auto quality : {ResamplerQuality::balanced,
+                             ResamplerQuality::high, ResamplerQuality::studio}) {
+            auto measure = [&](double hz) {
+                StreamResampler converter(192000, 1, 48000, 1, 100, quality);
+                const auto pcm = tone(192000, hz);
+                // Use 50ms rather than the full test-tone length to stay
+                // inside the bounded 100-ms output queue.
+                converter.push(pcm.data(), 192000 / 20);
+                std::vector<float> out(48000 / 20);
+                expect(converter.pop(out.data(), out.size()) == out.size(),
+                       "FIR downsample emits the expected 48-kHz sample count");
+                return tone_level(out, 48000, hz < 24000 ? hz : 48000 - hz);
+            };
+            const auto pass = measure(1000.0);
+            const auto alias = measure(44000.0);
+            expect(pass > .083 && pass < .115 && alias < 0.004,
+                   "FIR conversion preserves 1-kHz speech and rejects 44-kHz aliases");
+        }
+        {
+            StreamResampler converter(48000, 1, 192000, 1, 100,
+                                      ResamplerQuality::high);
+            const auto source = tone(48000, 10000.0);
+            converter.push(source.data(), 48000 / 20);
+            std::vector<float> rendered(192000 / 20);
+            expect(converter.pop(rendered.data(), rendered.size()) == rendered.size(),
+                   "FIR upsample emits the expected source-rate sample count");
+            expect(tone_level(rendered, 192000, 10000.0) > .08 &&
+                   tone_level(rendered, 192000, 38000.0) < .005,
+                   "FIR upsampling suppresses spectral images");
+        }
+        {
+            FilterSpec defaults{FilterKind::rnnoise, 0.0F, true};
+            expect(valid_filter_spec(defaults), "RNNoise legacy ABI parameters remain valid");
+            FilterSpec setting{FilterKind::rnnoise, 0.0F, true, {3.0F, 37.5F}};
+            expect(valid_filter_spec(setting),
+                   "RNNoise FIR mode and fractional high-band percentage use reserved parameters");
+            setting.additional[0] = 3.5F;
+            expect(!valid_filter_spec(setting),
+                   "RNNoise rejects fractional or unsupported processing modes");
+            setting.additional[0] = 0.0F;
+            setting.additional[1] = 100.1F;
+            expect(!valid_filter_spec(setting), "RNNoise rejects high-band levels above 100%");
+            setting.additional[1] = -0.1F;
+            expect(!valid_filter_spec(setting), "RNNoise rejects high-band levels below 0%");
+            setting.additional[1] = 0.1F;
+            expect(valid_filter_spec(setting), "RNNoise accepts fractional high-band mix 0.1%");
+        }
+        {
+            // The high band is opt-in. A 34-kHz component is inaudible to the
+            // 48-kHz RNNoise model but can be restored only for high-rate inputs.
+            RnnoiseProcessor suppressed(192000, 1, {}, 0, 0);
+            RnnoiseProcessor restored(192000, 1, {}, 0, 100.0F);
+            RnnoiseProcessor restored_part(192000, 1, {}, 0, 37.5F);
+            std::vector<float> wet(1920), mixed(1920), partial(1920);
+            std::vector<float> wet_last, mixed_last, partial_last;
+            for (std::size_t block = 0; block < 32; ++block) {
+                for (std::size_t i = 0; i < wet.size(); ++i) {
+                    const auto position = block * wet.size() + i;
+                    const float value = 0.10F * static_cast<float>(
+                        std::sin(2.0 * std::numbers::pi * 34000.0 * position / 192000.0));
+                    wet[i] = value;
+                    mixed[i] = value;
+                    partial[i] = value;
+                }
+                suppressed.process(wet.data(), wet.size());
+                restored.process(mixed.data(), mixed.size());
+                restored_part.process(partial.data(), partial.size());
+                if (block > 15) {
+                    wet_last.insert(wet_last.end(), wet.begin(), wet.end());
+                    mixed_last.insert(mixed_last.end(), mixed.begin(), mixed.end());
+                    partial_last.insert(partial_last.end(), partial.begin(), partial.end());
+                }
+            }
+            const auto wet_level = tone_level(wet_last, 192000, 34000.0);
+            const auto mixed_level = tone_level(mixed_last, 192000, 34000.0);
+            const auto partial_level = tone_level(partial_last, 192000, 34000.0);
+            expect(wet_level < 0.005 && mixed_level > 0.055,
+                   "0% high-band mix removes dry high-band completely; 100% restores it");
+            expect(partial_level > 0.016 && partial_level < 0.053,
+                   "Fractional 37.5% high-band mix produces proportional output");
+        }
+
+        {
+            // Polyphase state must be identical for packets of different sizes.
+            // The route may deliver 5/10-ms or irregular WASAPI periods.
+            StreamResampler whole(192000, 2, 48000, 2, 100, ResamplerQuality::high);
+            StreamResampler split(192000, 2, 48000, 2, 100, ResamplerQuality::high);
+            std::vector<float> source(1920 * 2);
+            for (std::size_t i = 0; i < 1920; ++i) {
+                source[i * 2] = static_cast<float>(
+                    .16 * std::sin(2.0 * std::numbers::pi * 3100.0 * i / 192000.0));
+                source[i * 2 + 1] = static_cast<float>(
+                    .11 * std::sin(2.0 * std::numbers::pi * 5100.0 * i / 192000.0));
+            }
+            whole.push(source.data(), 1920);
+            for (std::size_t offset = 0; offset < 1920; offset += 240)
+                split.push(source.data() + offset * 2, 240);
+            std::vector<float> same(480 * 2), fragmented(480 * 2);
+            const auto whole_count = whole.pop(same.data(), 480);
+            const auto split_count = split.pop(fragmented.data(), 480);
+            float max_error = 0.0F;
+            for (std::size_t i = 0; i < same.size(); ++i)
+                max_error = std::max(max_error, std::fabs(same[i] - fragmented[i]));
+            expect(whole_count == 480 && split_count == 480 && max_error < .00002F,
+                   "Stereo FIR resampling is independent of WASAPI packet boundaries");
+        }
+        {
+            // At a native 48-kHz rate no above-Nyquist band is available to
+            // restore; selecting high-band mix must not alter output.
+            RnnoiseProcessor off(48000, 1, {}, 0, 0);
+            RnnoiseProcessor on(48000, 1, {}, 0, 100.0F);
+            std::vector<float> first(480), second(480);
+            bool identical = true;
+            for (std::size_t block = 0; block < 8; ++block) {
+                for (std::size_t i = 0; i < first.size(); ++i)
+                    first[i] = second[i] = static_cast<float>(
+                        .1 * std::sin(2.0 * std::numbers::pi * 3000.0 *
+                                      (block * 480 + i) / 48000.0));
+                off.process(first.data(), first.size());
+                on.process(second.data(), second.size());
+                identical = identical && first == second;
+            }
+            expect(identical, "High-band mix has no effect at a 48-kHz input rate");
+        }
         StreamResampler matching(8000, 1, 8000, 1, 20);
         std::vector<float> spread(170);
         for (std::size_t i = 0; i < spread.size(); ++i)

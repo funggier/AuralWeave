@@ -418,6 +418,60 @@ try
     Verify(registry.Install(moduleWeights, _ => true).Id == nextVersion.Id,
         "Selecting model.rnnn from a module folder retains its matching manifest");
 
+    var advancedRnnoise = new FilterStage(Guid.NewGuid(), FilterKind.RnnoiseStandard,
+        RnnoiseQuality: RnnoiseResamplingQuality.MaximumQuality,
+        RnnoiseHighBandPercent: 37.5f);
+    var advancedStore = new FilterPresetStore(Path.Combine(modelTestRoot, "presets"));
+    var advancedPreset = advancedStore.Create("RNNoise Processing", [advancedRnnoise]);
+    var advancedPath = Path.Combine(modelTestRoot, "processing.awfilter");
+    FilterPresetStore.WriteFile(advancedPath, advancedPreset);
+    var restoredAdvanced = FilterPresetStore.Restore(
+        FilterPresetStore.ReadFile(advancedPath)).Single();
+    Verify(advancedPreset.SchemaVersion == 8 &&
+           restoredAdvanced.RnnoiseQuality == RnnoiseResamplingQuality.MaximumQuality &&
+           restoredAdvanced.RnnoiseHighBandPercent == 37.5f,
+        "RNNoise preset schema 8 preserves FIR quality and fractional high-band percentage");
+    try
+    {
+        FilterPresetStore.Validate(advancedPreset with { SchemaVersion = 7 });
+        throw new Exception("RNNoise processing modes unexpectedly accepted as schema 7");
+    }
+    catch (InvalidDataException)
+    {
+        Verify(true, "Schema 7 rejects processing modes introduced by schema 8");
+    }
+    try
+    {
+        FilterStageRules.Validate([advancedRnnoise with
+            { RnnoiseQuality = (RnnoiseResamplingQuality)42 }]);
+        throw new Exception("Invalid RNNoise FIR quality unexpectedly accepted");
+    }
+    catch (ArgumentException)
+    {
+        Verify(true, "Invalid RNNoise processing modes are rejected");
+    }
+    try
+    {
+        FilterStageRules.Validate([advancedRnnoise with { RnnoiseHighBandPercent = -0.1f }]);
+        throw new Exception("Negative high-band mix unexpectedly accepted");
+    }
+    catch (ArgumentException)
+    {
+        Verify(true, "RNNoise high-band mix rejects values below 0%");
+    }
+    try
+    {
+        FilterStageRules.Validate([advancedRnnoise with { RnnoiseHighBandPercent = 100.1f }]);
+        throw new Exception("High-band mix above 100% unexpectedly accepted");
+    }
+    catch (ArgumentException)
+    {
+        Verify(true, "RNNoise high-band mix rejects values above 100%");
+    }
+    Verify(advancedStore.Create("RNNoise Legacy Default",
+            [new FilterStage(Guid.NewGuid(), FilterKind.RnnoiseStandard)]).SchemaVersion == 2,
+        "RNNoise default processing choices preserve existing preset formats");
+
     var modularFilter = new FilterStage(Guid.NewGuid(), FilterKind.RnnoiseStandard,
         RnnoiseModelId: installed.Id);
     var modularPreset = new FilterPresetStore(Path.Combine(modelTestRoot, "presets"))
