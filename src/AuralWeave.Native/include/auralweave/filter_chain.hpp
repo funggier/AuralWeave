@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <memory>
 #include <vector>
+#include <string>
 
 namespace auralweave {
 
@@ -23,6 +24,7 @@ struct FilterSpec {
     bool enabled{true};
     std::array<float, 6> additional{};
     VstPluginHandle plugin{};
+    std::wstring rnnoise_model_path{};
 };
 
 /// Construct this immutable-topology DSP graph off the real-time worker.

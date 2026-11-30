@@ -1,0 +1,8 @@
+﻿{
+    "SchemaVersion":  1,
+    "Id":  "general-signal",
+    "Name":  "General noise / general signal",
+    "Description":  "Marathon Prescription: general background noise and general signal",
+    "Source":  "https://github.com/GregorR/rnnoise-models",
+    "License":  "Publisher states model data not subject to copyright (see README)"
+}

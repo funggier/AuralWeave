@@ -1,0 +1,8 @@
+﻿{
+    "SchemaVersion":  1,
+    "Id":  "recording-signal",
+    "Name":  "Recording noise / general signal",
+    "Description":  "Conjoined Burgers: recording-related noise and general signal",
+    "Source":  "https://github.com/GregorR/rnnoise-models",
+    "License":  "Publisher states model data not subject to copyright (see README)"
+}

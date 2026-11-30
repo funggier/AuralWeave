@@ -1,0 +1,8 @@
+﻿{
+    "SchemaVersion":  1,
+    "Id":  "general-voice",
+    "Name":  "General noise / voice",
+    "Description":  "Leavened Quisling: general background noise and voice including laughter",
+    "Source":  "https://github.com/GregorR/rnnoise-models",
+    "License":  "Publisher states model data not subject to copyright (see README)"
+}

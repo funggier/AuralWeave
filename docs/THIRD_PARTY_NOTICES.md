@@ -15,6 +15,12 @@ commit `6cbfd53eb348a8d394e0757b4025c6ded34eb2b6`.
   copied in Windows ZIP as `licenses/RNNoise-v0.1.1-BSD-3-Clause.txt`
 - Modifications: MSVC compatibility changes to two C files; see vendor README
 - No RNNoise model downloads are performed when running or building.
+- Five optional RNNoise-nu compatible model weights from
+  https://github.com/GregorR/rnnoise-models (commit
+  `3eee541a283fd3b8f81b85b1748e3b9ccbefa04d`) are included in
+  `assets/rnnoise-modules` and copied to portable `models/rnnoise`.
+  The source author states these generated weights are not subject to copyright.
+  See `docs/RNNOISE_MODULES.md` for names, provenance and format limits.
 
 **RustAudio/vst-rs** — MIT-licensed reference for the VST2 ABI layout and operation numbers used by AuralWeave's C++ host. Reference commit `ab74a5682df4fc08e1f78a28fac12aad1ff5fe0b`. The original license is stored in `third_party/vst-rs/LICENSE` and included in the Portable ZIP as `licenses/vst-rs-MIT.txt`. [Upstream project](https://github.com/RustAudio/vst-rs/tree/ab74a5682df4fc08e1f78a28fac12aad1ff5fe0b)
 

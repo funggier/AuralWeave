@@ -31,7 +31,7 @@ $compileRnnoise = 'cl /nologo /O2 /TC /D_USE_MATH_DEFINES /I"' + $rnSrc +
 
 $vstSdk = Join-Path $root 'third_party\vst3'
 $common = '/nologo /std:c++20 /EHsc /O2 /W4 /WX /utf-8 /I"' + $include +
-    '" /I"' + $rnInc + '" /external:W0 /external:I"' + $vstSdk + '" '
+    '" /I"' + $rnInc + '" /I"' + $rnSrc + '" /external:W0 /external:I"' + $vstSdk + '" '
 $graph = '"' + (Join-Path $src 'src\route_graph.cpp') + '" '
 $resampler = '"' + (Join-Path $src 'src\audio_resampler.cpp') + '" '
 $noise = '"' + (Join-Path $src 'src\rnnoise_processor.cpp') + '" '

@@ -307,4 +307,65 @@ finally
     if (Directory.Exists(presetTestFolder))
         Directory.Delete(presetTestFolder, recursive: true);
 }
+
+var modelTestRoot = Path.Combine(Path.GetTempPath(), "aw-rnnoise-test-" + Guid.NewGuid().ToString("N"));
+try
+{
+    var registry = new RnnoiseModelCatalog(Path.Combine(modelTestRoot, "models", "rnnoise"));
+    Verify(registry.List() is [{ Id: null, BuiltIn: true }],
+        "RNNoise registry always starts with embedded Standard");
+    var source = Path.Combine(modelTestRoot, "testing.rnnn");
+    Directory.CreateDirectory(modelTestRoot);
+    File.WriteAllText(source, "rnnoise-nu model file version 1\n" + new string('0', 500));
+    try
+    {
+        registry.Install(source, _ => false);
+        throw new Exception("Invalid model unexpectedly installed");
+    }
+    catch (InvalidDataException)
+    {
+        Verify(registry.List().Count == 1,
+            "incompatible RNNoise model is rejected without modifying registry");
+    }
+    var installed = registry.Install(source, _ => true);
+    Verify(installed.Id == "testing" && registry.ResolvePath("testing") == installed.Path &&
+           registry.List().Count == 2, "RNNoise module installs and is discovered without compilation");
+
+    var modularFilter = new FilterStage(Guid.NewGuid(), FilterKind.RnnoiseStandard,
+        RnnoiseModelId: installed.Id);
+    var modularPreset = new FilterPresetStore(Path.Combine(modelTestRoot, "presets"))
+        .Create("RNNoise Modular", [modularFilter]);
+    var path = Path.Combine(modelTestRoot, "modular.awfilter");
+    FilterPresetStore.WriteFile(path, modularPreset);
+    var restoredModule = FilterPresetStore.Restore(FilterPresetStore.ReadFile(path)).Single();
+    Verify(modularPreset.SchemaVersion == 7 &&
+           restoredModule.RnnoiseModelId == installed.Id,
+        "RNNoise preset v7 remembers the stable module ID");
+    try
+    {
+        FilterPresetStore.Validate(modularPreset with { SchemaVersion = 6 });
+        throw new Exception("RNNoise model erroneously permitted in preset v6");
+    }
+    catch (InvalidDataException)
+    {
+        Verify(true, "schema v6 does not silently reinterpret RNNoise module IDs");
+    }
+    registry.Remove("testing");
+    Verify(registry.List().Count == 1 && restoredModule.RnnoiseModelId == "testing",
+        "RNNoise module removal preserves preset identity and Standard remains");
+    try
+    {
+        registry.Remove("standard");
+        throw new Exception("Built-in model could be removed");
+    }
+    catch (ArgumentException)
+    {
+        Verify(true, "built-in RNNoise Standard cannot be removed");
+    }
+}
+finally
+{
+    if (Directory.Exists(modelTestRoot)) Directory.Delete(modelTestRoot, recursive: true);
+}
+
 Console.WriteLine($"All {count} tests passed.");

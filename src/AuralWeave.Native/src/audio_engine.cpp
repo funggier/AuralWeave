@@ -220,7 +220,8 @@ public:
     std::uint64_t underruns() const noexcept { return underruns_.load(); }
     bool set_filter_chain(const int* kinds, const float* parameters,
                           const int* enabled, int count, int stride, auralweave::FilterKind last_kind,
-                          void* const* plugins = nullptr) {
+                          void* const* plugins = nullptr,
+                          const wchar_t* const* rnnoise_paths = nullptr) {
         if (count < 0 || count > 64 || (count > 0 &&
             (!kinds || !parameters || !enabled))) return false;
         std::vector<auralweave::FilterSpec> specs;
@@ -231,6 +232,8 @@ public:
             const auto* values = parameters + i * stride;
             auralweave::FilterSpec spec{kind, values[0], enabled[i] != 0};
             std::copy_n(values + 1, stride - 1, spec.additional.begin());
+            if (kind == auralweave::FilterKind::rnnoise && rnnoise_paths && rnnoise_paths[i])
+                spec.rnnoise_model_path = rnnoise_paths[i];
             if (kind == auralweave::FilterKind::vst2) {
                 if (!plugins || !plugins[i]) return false;
                 spec.plugin = *static_cast<const auralweave::VstPluginHandle*>(plugins[i]);
@@ -653,6 +656,19 @@ AW_API int aw_set_filter_chain_v4(void* handle, const int* kinds, const float* p
     try { return static_cast<NativeRoute*>(handle)->set_filter_chain(
         kinds, parameters, enabled, count, 7, auralweave::FilterKind::vst2, plugins) ? 1 : 0; }
     catch (...) { return 0; }
+}
+// v5 supports a per-filter RNNoise module path without changing existing ABI.
+AW_API int aw_set_filter_chain_v5(void* handle, const int* kinds, const float* parameters,
+                                  const int* enabled, void* const* plugins,
+                                  const wchar_t* const* rnnoise_paths, int count) noexcept {
+    if (!handle) return 0;
+    try { return static_cast<NativeRoute*>(handle)->set_filter_chain(
+        kinds, parameters, enabled, count, 7, auralweave::FilterKind::vst2,
+        plugins, rnnoise_paths) ? 1 : 0; }
+    catch (...) { return 0; }
+}
+AW_API int aw_rnnoise_model_validate(const wchar_t* path) noexcept {
+    return path && auralweave::RnnoiseProcessor::validate_model_file(path) ? 1 : 0;
 }
 AW_API int aw_set_noise_mode(void* handle, int mode) noexcept {
     return handle && static_cast<NativeRoute*>(handle)->set_noise_mode(mode) ? 1 : 0;

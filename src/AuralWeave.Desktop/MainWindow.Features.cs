@@ -44,10 +44,9 @@ public partial class MainWindow
             var file = Path.Combine(_presetStore.Folder, preset.Name +
                 FilterPresetStore.Extension);
             var overwrite = File.Exists(file);
-            if (overwrite && MessageBox.Show(this,
-                    $"Replace existing preset '{preset.Name}'?",
-                    "AuralWeave — Save Filter Preset", MessageBoxButton.YesNo,
-                    MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (overwrite && !ThemedConfirmationDialog.Ask(this,
+                    "Save Filter Preset",
+                    $"Replace existing preset '{preset.Name}'?"))
                 return;
             _presetStore.Save(preset, overwrite);
             RefreshPresetList(preset.Name);
@@ -150,10 +149,9 @@ public partial class MainWindow
             var destination = Path.Combine(_presetStore.Folder,
                 preset.Name + FilterPresetStore.Extension);
             var overwrite = File.Exists(destination);
-            if (overwrite && MessageBox.Show(this,
-                    $"Replace locally saved preset '{preset.Name}'?",
-                    "AuralWeave — Import Filter Preset", MessageBoxButton.YesNo,
-                    MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (overwrite && !ThemedConfirmationDialog.Ask(this,
+                    "Import Filter Preset",
+                    $"Replace locally saved preset '{preset.Name}'?"))
                 return;
             // Validate and apply before saving. An invalid preset cannot
             // corrupt the existing live route or local preset collection.

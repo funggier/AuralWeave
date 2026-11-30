@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <chrono>
+#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <numbers>
@@ -294,6 +295,29 @@ int wmain(int argc, wchar_t* argv[]) {
                 expect(noise.processed_frames() == 0,
                        "RNNoise processor state resets safely");
             }
+        }
+        // Check each independently bundled RNNoise module with real inference,
+        // not merely a filename/format test. No Windows audio device needed.
+        const auto module_root = std::filesystem::absolute(
+            std::filesystem::path{L"../../assets/rnnoise-modules"});
+        for (const auto* module : {L"general-signal", L"general-voice",
+                                   L"recording-signal", L"recording-voice",
+                                   L"recording-speech"}) {
+            const auto path = module_root / module / L"model.rnnn";
+            expect(RnnoiseProcessor::validate_model_file(path.wstring()),
+                   "bundled RNNoise model passes native compatibility and inference");
+            FilterSpec module_spec{FilterKind::rnnoise, 0.0F, true};
+            module_spec.rnnoise_model_path = path.wstring();
+            FilterChain module_chain(48000, 2, {module_spec});
+            std::array<float, 960> model_test_samples{};
+            for (std::size_t i = 0; i < model_test_samples.size(); ++i)
+                model_test_samples[i] = 0.12F * std::sin(static_cast<float>(i) * 0.06F);
+            module_chain.process(model_test_samples.data(), 480);
+            expect(std::all_of(model_test_samples.begin(), model_test_samples.end(),
+                               [](float value) {
+                                   return std::isfinite(value) && std::fabs(value) <= 1.0001F;
+                               }),
+                   "external RNNoise model produces finite stereo output");
         }
         if (argc > 1 && std::wstring_view(argv[1]) == L"--devices") {
             auto capture = enumerate_endpoints(true);

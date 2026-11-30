@@ -63,7 +63,8 @@ FilterChain::FilterChain(std::uint32_t sample_rate, std::uint16_t channels,
         const auto& [second, third, fourth, fifth, sixth, seventh] = spec.additional;
         switch (spec.kind) {
             case FilterKind::rnnoise:
-                stage.noise = std::make_unique<RnnoiseProcessor>(sample_rate, channels);
+                stage.noise = std::make_unique<RnnoiseProcessor>(sample_rate, channels,
+                                                                 spec.rnnoise_model_path);
                 break;
             case FilterKind::equalizer:
             case FilterKind::equalizer_5_band:

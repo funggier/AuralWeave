@@ -79,7 +79,8 @@ The repository now includes working prototypes; boxes below distinguish fully pr
 - [x] Noise dropdown: Bypass vs RNNoise, including runtime switching
 - [x] Preserve pure Bypass as default with no extra denoising DSP
 - [ ] High-fidelity sample-rate conversion, audible QA and timing measurement
-- [ ] Support compatible Little / Custom RNNoise models after source/ABI/licensing review
+- [x] Compatible RNNoise-nu v1 model modules: install/remove/discover dynamically, retain Standard default and preset identity
+- [ ] Add an independent adapter/loader for incompatible Little or future RNNoise model architectures after format/licensing review
 
 ## Monochrome UI / icon milestone (2026-11-24)
 

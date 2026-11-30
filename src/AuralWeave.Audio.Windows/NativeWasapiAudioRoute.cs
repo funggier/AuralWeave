@@ -65,7 +65,9 @@ public sealed class NativeWasapiAudioRoute : IDisposable
             (x.Kind != FilterKind.Vst2 || plugins?.ContainsKey(x.Id) == true)).ToArray();
         var kinds = active.Select(x => (int)x.Kind).ToArray();
         var handles = new IntPtr[active.Length];
-        // Layout documented by aw_set_filter_chain_v4.
+        var modelPaths = new string?[active.Length];
+        var models = RnnoiseModelCatalog.Portable();
+        // Layout documented by aw_set_filter_chain_v5.
         const int floatsPerFilter = 7;
         var parameters = new float[active.Length * floatsPerFilter];
         for (var i = 0; i < active.Length; ++i)
@@ -76,6 +78,10 @@ public sealed class NativeWasapiAudioRoute : IDisposable
             {
                 case FilterKind.Vst2:
                     handles[i] = plugins![stage.Id].Handle;
+                    break;
+                case FilterKind.RnnoiseStandard:
+                    if (stage.Enabled && stage.RnnoiseModelId is { } modelId)
+                        modelPaths[i] = models.ResolvePath(modelId);
                     break;
                 case FilterKind.Equalizer:
                     var eq = stage.Equalizer ?? EqualizerSettings.Flat;
@@ -102,7 +108,7 @@ public sealed class NativeWasapiAudioRoute : IDisposable
             }
         }
         var enabled = active.Select(x => x.Enabled ? 1 : 0).ToArray();
-        if (NativeSetFilterChain(_handle, kinds, parameters, enabled, handles, active.Length) != 1)
+        if (NativeSetFilterChain(_handle, kinds, parameters, enabled, handles, modelPaths, active.Length) != 1)
             throw new InvalidOperationException("Native backend rejected filter chain.");
     }
     public bool IsRunning => _handle != IntPtr.Zero && NativeState(_handle) == 2;
@@ -229,9 +235,19 @@ public sealed class NativeWasapiAudioRoute : IDisposable
     [DllImport(Library, EntryPoint = "aw_input_sample_rate", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeInputSampleRate(IntPtr handle);
 
-    [DllImport(Library, EntryPoint = "aw_set_filter_chain_v4", CallingConvention = CallingConvention.Cdecl)]
+    [DllImport(Library, EntryPoint = "aw_set_filter_chain_v5", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
     private static extern int NativeSetFilterChain(IntPtr handle,
-        [In] int[] kinds, [In] float[] parameters, [In] int[] enabled, [In] IntPtr[] plugins, int count);
+        [In] int[] kinds, [In] float[] parameters, [In] int[] enabled,
+        [In] IntPtr[] plugins,
+        [In, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)]
+        string?[] rnnoisePaths, int count);
+
+    [DllImport(Library, EntryPoint = "aw_rnnoise_model_validate",
+        CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int NativeValidateRnnoiseModel([MarshalAs(UnmanagedType.LPWStr)] string path);
+
+    public static bool ValidateRnnoiseModel(string path) =>
+        NativeValidateRnnoiseModel(Path.GetFullPath(path)) == 1;
 
     [DllImport(Library, EntryPoint = "aw_set_noise_mode", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeSetNoiseMode(IntPtr handle, int mode);

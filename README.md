@@ -5,7 +5,7 @@
 AuralWeave เป็นโปรแกรม Portable สำหรับจัดเส้นทางเสียงบน Windows เปิดมาแล้วเลือก **Sound Input → Filters → Sound Output** ได้ในหน้าจอเดียว ใช้ Native C++ และ WASAPI Shared Mode สำหรับอุปกรณ์จริงและอุปกรณ์เสมือนที่ Windows มองเห็น
 
 - รับเสียงจากไมโครโฟน, Line In, USB audio หรือ playback loopback
-- เรียงและเพิ่ม Gain, RNNoise Standard, Noise Gate, Limiter, Compressor และ EQ แบบ 3, 5 หรือ 7 ย่าน ซ้ำได้
+- เรียงและเพิ่ม Gain, RNNoise (Standard ในตัว และโมเดลเสริมแบบโมดูลที่ติดตั้ง/ลบ/รีเฟรชได้), Noise Gate, Limiter, Compressor และ EQ แบบ 3, 5 หรือ 7 ย่าน ซ้ำได้
 - ส่งเสียงพร้อมกันหลายเอาต์พุต พร้อมปรับ Gain และ Mute แยกกัน
 - เพิ่มเอฟเฟกต์ VST2 (.dll) และ VST3 (.vst3) แบบ 64 บิตจาก **Custom Location** หรือ **Common Files** แล้วเลือกปลั๊กอินและฟอร์แมตที่ต้องการ [คู่มือ VST Plugin](docs/VST_PLUGINS.md)
 - บันทึกและนำเข้า Filter Presets แบบ Portable

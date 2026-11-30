@@ -24,7 +24,7 @@ public partial class MainWindow : Window
     [
         new(FilterKind.None, "Choose filter..."),
         new(FilterKind.Gain, "Gain"),
-        new(FilterKind.RnnoiseStandard, "RNNoise Standard"),
+        new(FilterKind.RnnoiseStandard, "RNNoise"),
         new(FilterKind.NoiseGate, "Noise Gate"),
         new(FilterKind.Limiter, "Limiter"),
         new(FilterKind.Equalizer, "EQ (3 Band)"),
@@ -512,7 +512,7 @@ public partial class MainWindow : Window
                 BuildVstSettings(panel, filter.Id, GetVstCard(filter));
                 break;
             case FilterKind.RnnoiseStandard:
-                panel.Children.Add(MutedText("RNNoise Standard · Xiph v0.1.1 · 48 kHz / 10 ms frames"));
+                BuildRnnoiseSettings(panel, filter);
                 break;
             case FilterKind.Gain:
                 Slider("Gain level", filter.Parameter, 0, 2, 0.01, "x",

@@ -26,6 +26,7 @@ AW_API float aw_input_peak(void* handle) noexcept;
 AW_API int aw_input_sample_rate(void* handle) noexcept;
 // Ordered native filter chain. Empty chain is a DSP bypass.
 // Original layout: Gain=1, RNNoise=2, Gate=3, Limiter=4, one float per stage.
+// RNNoise keeps parameter=0; v5 adds per-filter external model paths.
 AW_API int aw_set_filter_chain(void* handle, const int* kinds, const float* parameters,
                                const int* enabled, int count) noexcept;
 // v2 layout: five consecutive floats per stage, unused fields zero.
@@ -43,6 +44,13 @@ AW_API int aw_set_filter_chain_v3(void* handle, const int* kinds, const float* p
 // accepts handles from either VST loader. Non-VST entries have null handles.
 AW_API int aw_set_filter_chain_v4(void* handle, const int* kinds, const float* parameters,
                                   const int* enabled, void* const* plugins, int count) noexcept;
+
+// v5 appends one optional absolute RNNoise model path per filter; nullptr
+// selects built-in Standard. Model files must be compatible with RNNoise v0.1.1.
+AW_API int aw_set_filter_chain_v5(void* handle, const int* kinds, const float* parameters,
+                                  const int* enabled, void* const* plugins,
+                                  const wchar_t* const* rnnoise_paths, int count) noexcept;
+AW_API int aw_rnnoise_model_validate(const wchar_t* path) noexcept;
 
 AW_API void* aw_vst2_load(const wchar_t* path, int sample_rate, wchar_t* error, std::size_t size) noexcept;
 AW_API void* aw_vst3_load(const wchar_t* path, int sample_rate, wchar_t* error, std::size_t size) noexcept;

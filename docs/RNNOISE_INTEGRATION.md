@@ -21,8 +21,9 @@ Capture (native WASAPI, device mix format)
   -> multiple independent output converters and render events
 ```
 
-The RNNoise Standard mode is built-in. Bypass does not invoke any denoiser or
-its resamplers. Model choice is separated in the UI for future extension.
+RNNoise Standard is built in; five additional compatible weights can be selected
+per filter using a portable model-module registry. Bypass does not invoke the
+denoiser or resamplers. See [RNNOISE_MODULES.md](RNNOISE_MODULES.md).
 An active route can switch between Bypass and RNNoise. On re-enabling RNNoise,
 the model's recurrent state and frame adapter are reset to avoid stale audio.
 

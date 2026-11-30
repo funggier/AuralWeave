@@ -15,10 +15,12 @@ public sealed record FilterPresetStage(FilterKind Kind, bool Enabled, float Para
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     VstPluginReference? VstPlugin = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    bool VstCommonFiles = false)
+    bool VstCommonFiles = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? RnnoiseModelId = null)
 {
     public FilterStage Restore() =>
-        new(Guid.NewGuid(), Kind, Enabled, Parameter, Equalizer, Compressor, BandGainsDb, VstPlugin, VstCommonFiles);
+        new(Guid.NewGuid(), Kind, Enabled, Parameter, Equalizer, Compressor, BandGainsDb, VstPlugin, VstCommonFiles, RnnoiseModelId);
 }
 public sealed record FilterPresetDocument(int SchemaVersion, string Name,
     List<FilterPresetStage> Filters);
@@ -30,7 +32,9 @@ public sealed record FilterPresetItem(string Name, string FilePath)
 
 public sealed class FilterPresetStore
 {
-    public const int CurrentSchemaVersion = 6;
+    public const int CurrentSchemaVersion = 7;
+    private const int RnnoiseModelsSchemaVersion = 7;
+    private const int VstCommonFilesSchemaVersion = 6;
     private const int VstPluginReferenceSchemaVersion = 5;
     private const int VstCardsSchemaVersion = 4;
     private const int ExpandedEqSchemaVersion = 3;
@@ -86,7 +90,9 @@ public sealed class FilterPresetStore
         var cleanName = ValidateName(name);
         var stages = filters.ToArray();
         FilterStageRules.Validate(stages);
-        var schema = stages.Any(x => x.VstCommonFiles) ? CurrentSchemaVersion
+        var schema = stages.Any(x => x.RnnoiseModelId is not null)
+            ? RnnoiseModelsSchemaVersion
+            : stages.Any(x => x.VstCommonFiles) ? VstCommonFilesSchemaVersion
             : stages.Any(x => x.VstPlugin is not null) ? VstPluginReferenceSchemaVersion
             : stages.Any(x => x.Kind == FilterKind.Vst2) ? VstCardsSchemaVersion
             : stages.Any(x => FilterStage.ExtendedEqualizerBandCount(x.Kind) != 0)
@@ -94,7 +100,7 @@ public sealed class FilterPresetStore
         return new FilterPresetDocument(schema, cleanName,
             stages.Select(x => new FilterPresetStage(
                 x.Kind, x.Enabled, x.Parameter, x.Equalizer, x.Compressor, x.BandGainsDb,
-                x.VstPlugin, x.VstCommonFiles)).ToList());
+                x.VstPlugin, x.VstCommonFiles, x.RnnoiseModelId)).ToList());
     }
 
     public static List<FilterStage> Restore(FilterPresetDocument preset)
@@ -175,8 +181,11 @@ public sealed class FilterPresetStore
             if (preset.SchemaVersion < VstPluginReferenceSchemaVersion && stage.VstPlugin is not null)
                 throw new InvalidDataException("Preset uses a VST plugin reference introduced in schema 5.");
             if (stage.VstCommonFiles &&
-                (preset.SchemaVersion < CurrentSchemaVersion || stage.Kind != FilterKind.Vst2))
+                (preset.SchemaVersion < VstCommonFilesSchemaVersion || stage.Kind != FilterKind.Vst2))
                 throw new InvalidDataException("The Common Files source requires a VST card and preset schema 6.");
+            if (stage.RnnoiseModelId is not null &&
+                preset.SchemaVersion < RnnoiseModelsSchemaVersion)
+                throw new InvalidDataException("RNNoise model selection requires preset schema 7.");
             if (stage.Kind == FilterKind.PitchShift &&
                 (preset.SchemaVersion != VoiceFiltersSchemaVersion ||
                  stage.Parameter is not (>= -12f and <= 12f) ||

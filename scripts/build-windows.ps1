@@ -34,6 +34,12 @@ try {
         Copy-Item -LiteralPath $dll -Destination $target -Force
     }
 
+    # Deploy default RNNoise modules beside the portable binary, never into C:.
+    $bundledModels = Join-Path $root 'assets\rnnoise-modules'
+    $desktopModels = Join-Path $root ('src\AuralWeave.Desktop\bin\' + $Configuration + '\net8.0-windows\models\rnnoise')
+    New-Item -ItemType Directory -Path $desktopModels -Force | Out-Null
+    Copy-Item -Path (Join-Path $bundledModels '*') -Destination $desktopModels -Recurse -Force
+
     & dotnet run --no-build -c $Configuration --project 'tests/AuralWeave.Core.Tests/AuralWeave.Core.Tests.csproj'
     if ($LASTEXITCODE -ne 0) { throw 'Managed route configuration tests failed' }
 
@@ -57,9 +63,13 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Portable publish failed' }
 
         Copy-Item -LiteralPath $dll -Destination (Join-Path $target 'AuralWeave.Native.dll') -Force
+        $publishModules = Join-Path $target 'models\rnnoise'
+        New-Item -ItemType Directory -Force -Path $publishModules | Out-Null
+        Copy-Item -Path (Join-Path $bundledModels '*') -Destination $publishModules -Recurse -Force
         Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $target 'LICENSE') -Force
         Copy-Item -LiteralPath (Join-Path $root 'docs\PREVIEW_NOTES.md') -Destination (Join-Path $target 'PREVIEW_NOTES.md') -Force
         Copy-Item -LiteralPath (Join-Path $root 'docs\THIRD_PARTY_NOTICES.md') -Destination (Join-Path $target 'THIRD_PARTY_NOTICES.md') -Force
+        Copy-Item -LiteralPath (Join-Path $root 'docs\RNNOISE_MODULES.md') -Destination (Join-Path $target 'RNNOISE_MODULES.md') -Force
 
         if (!(Test-Path -LiteralPath (Join-Path $target 'AuralWeave.exe'))) {
             throw 'Portable publish did not produce AuralWeave.exe'

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 
 namespace auralweave {
 
@@ -15,7 +16,9 @@ namespace auralweave {
 /// When bypassed, the audio engine MUST skip process() entirely.
 class RnnoiseProcessor final {
 public:
-    RnnoiseProcessor(std::uint32_t sample_rate, std::uint16_t channels);
+    RnnoiseProcessor(std::uint32_t sample_rate, std::uint16_t channels,
+                     const std::wstring& model_path = {});
+    static bool validate_model_file(const std::wstring& path) noexcept;
     ~RnnoiseProcessor();
     RnnoiseProcessor(const RnnoiseProcessor&) = delete;
     RnnoiseProcessor& operator=(const RnnoiseProcessor&) = delete;
@@ -35,10 +38,16 @@ private:
         void operator()(DenoiseState* state) const noexcept;
     };
     using StatePtr = std::unique_ptr<DenoiseState, StateDeleter>;
+    struct ModelDeleter {
+        void operator()(RNNModel* model) const noexcept;
+    };
+    using ModelPtr = std::unique_ptr<RNNModel, ModelDeleter>;
 
     const std::uint16_t channels_;
     StreamResampler input_;
     StreamResampler output_;
+    // Must outlive every RNNoise state referring to its weights.
+    ModelPtr model_;
     StatePtr states_[2];
     std::array<float, 480 * 2> frame_{};
     std::array<float, 480 * 2> denoised_{};
