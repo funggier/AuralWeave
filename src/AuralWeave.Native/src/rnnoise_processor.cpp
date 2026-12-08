@@ -53,16 +53,6 @@ RNNModel* load_model_file(const std::wstring& path) {
     return model;
 }
 
-ResamplerQuality chosen_quality(int quality) {
-    switch (quality) {
-        case 0: return ResamplerQuality::high;
-        case 1: return ResamplerQuality::linear;
-        case 2: return ResamplerQuality::balanced;
-        case 3: return ResamplerQuality::studio;
-        default: throw std::invalid_argument("Invalid RNNoise resampling quality");
-    }
-}
-
 float preserved_high_band_gain(float percent) {
     if (!std::isfinite(percent) || percent < 0.0F || percent > 100.0F)
         throw std::invalid_argument("RNNoise high-band mix must be 0..100 percent");
@@ -71,11 +61,21 @@ float preserved_high_band_gain(float percent) {
 
 } // namespace
 
+ResamplerQuality denoiser_resampler_quality(int quality) {
+    switch (quality) {
+        case 0: return ResamplerQuality::high;
+        case 1: return ResamplerQuality::linear;
+        case 2: return ResamplerQuality::balanced;
+        case 3: return ResamplerQuality::studio;
+        default: throw std::invalid_argument("Invalid denoiser resampling quality");
+    }
+}
+
 HighBandMixer::HighBandMixer(std::uint32_t rate, std::uint16_t channels,
                              double wet_delay_source_frames)
     : channels_(channels) {
     // Causal Blackman-windowed high-pass (spectral inversion). In the
-    // <24-kHz region RNNoise remains the only contributor. User opt-in
+    // <24-kHz region the processed signal remains the only contributor. User opt-in
     // adds the original >24-kHz content, including any background noise.
     const auto half = static_cast<std::size_t>(
         std::ceil(static_cast<double>(rate) * 0.00033));
@@ -151,8 +151,8 @@ RnnoiseProcessor::RnnoiseProcessor(std::uint32_t sample_rate,
                                    int quality, float high_band_percent)
     : channels_(channels),
       high_band_gain_(preserved_high_band_gain(high_band_percent)),
-      input_(sample_rate, channels, 48000, channels, 100, chosen_quality(quality)),
-      output_(48000, channels, sample_rate, channels, 100, chosen_quality(quality)),
+      input_(sample_rate, channels, 48000, channels, 100, denoiser_resampler_quality(quality)),
+      output_(48000, channels, sample_rate, channels, 100, denoiser_resampler_quality(quality)),
       model_(load_model_file(model_path)) {
     if (rnnoise_get_frame_size() != 480)
         throw std::runtime_error("Unexpected RNNoise frame size");

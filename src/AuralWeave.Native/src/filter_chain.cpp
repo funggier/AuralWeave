@@ -28,9 +28,10 @@ bool valid_filter_spec(const FilterSpec& spec) noexcept {
     switch (spec.kind) {
         case FilterKind::gain: return spec.parameter >= 0.0F && spec.parameter <= 2.0F;
         case FilterKind::rnnoise:
-            // Use otherwise-unused v5 parameter lanes for RNNoise options.
-            // Zero remains safe for all legacy native callers.
-            return spec.parameter == 0.0F &&
+        case FilterKind::deepfilternet3:
+            // The first two extra lanes are the denoisers' resampling and high-band mix.
+            return (spec.kind == FilterKind::rnnoise ? spec.parameter == 0.0F :
+                spec.parameter >= 0.0F && spec.parameter <= 100.0F) &&
                 second >= 0.0F && second <= 3.0F && std::floor(second) == second &&
                 third >= 0.0F && third <= 100.0F &&
                 fourth == 0.0F && fifth == 0.0F &&
@@ -74,6 +75,11 @@ FilterChain::FilterChain(std::uint32_t sample_rate, std::uint16_t channels,
                                                                  spec.rnnoise_model_path,
                                                                  static_cast<int>(second),
                                                                  third);
+                break;
+            case FilterKind::deepfilternet3:
+                if (spec.parameter > 0.0F)
+                    stage.deepfilter = std::make_unique<DeepFilterProcessor>(
+                        sample_rate, channels, spec.parameter, static_cast<int>(second), third);
                 break;
             case FilterKind::equalizer:
             case FilterKind::equalizer_5_band:
@@ -124,6 +130,9 @@ void FilterChain::process(float* samples, std::size_t frames) noexcept {
             case FilterKind::rnnoise:
                 if (!stage.previously_enabled) stage.noise->reset();
                 stage.noise->process(samples, frames);
+                break;
+            case FilterKind::deepfilternet3:
+                if (stage.deepfilter) stage.deepfilter->process(samples, frames);
                 break;
             case FilterKind::noise_gate: {
                 // Envelope gate, fixed 5ms attack and 80ms release.

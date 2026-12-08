@@ -28,6 +28,9 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      - name: Prepare Rust for DeepFilterNet3
+        run: rustup toolchain install 1.93.0 --profile minimal
+
       - name: Compile native engine, test, and package portable Studio
         run: ./scripts/build-windows.ps1 -PublishPortable
 
@@ -38,7 +41,7 @@ jobs:
           if ($zips.Count -ne 1) { throw "Expected exactly one portable ZIP, found $($zips.Count)" }
           $zip = [System.IO.Compression.ZipFile]::OpenRead($zips[0].FullName)
           try {
-            foreach ($file in @('AuralWeave.exe', 'AuralWeave.Native.dll', 'RELEASE_NOTES.md')) {
+            foreach ($file in @('AuralWeave.exe', 'AuralWeave.Native.dll', 'auralweave_deepfilter.dll', 'RELEASE_NOTES.md')) {
               if (!$zip.GetEntry($file)) { throw "Portable ZIP is missing $file" }
             }
 

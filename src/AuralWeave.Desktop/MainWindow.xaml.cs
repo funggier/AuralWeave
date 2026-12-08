@@ -25,6 +25,7 @@ public partial class MainWindow : Window
         new(FilterKind.None, "Choose filter..."),
         new(FilterKind.Gain, "Gain"),
         new(FilterKind.RnnoiseStandard, "RNNoise"),
+        new(FilterKind.DeepFilterNet3, "DeepFilterNet3"),
         new(FilterKind.NoiseGate, "Noise Gate"),
         new(FilterKind.Limiter, "Limiter"),
         new(FilterKind.Equalizer, "EQ (3 Band)"),
@@ -513,6 +514,9 @@ public partial class MainWindow : Window
                 break;
             case FilterKind.RnnoiseStandard:
                 BuildRnnoiseSettings(panel, filter);
+                break;
+            case FilterKind.DeepFilterNet3:
+                BuildDeepFilterNetSettings(panel, filter);
                 break;
             case FilterKind.Gain:
                 Slider("Gain level", filter.Parameter, 0, 2, 0.01, "x",

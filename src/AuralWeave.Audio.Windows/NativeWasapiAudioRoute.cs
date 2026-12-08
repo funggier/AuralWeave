@@ -87,6 +87,12 @@ public sealed class NativeWasapiAudioRoute : IDisposable
                     if (stage.Enabled && stage.RnnoiseModelId is { } modelId)
                         modelPaths[i] = models.ResolvePath(modelId);
                     break;
+                case FilterKind.DeepFilterNet3:
+                    var deepFilter = stage.DeepFilterNet ?? DeepFilterNetSettings.Default;
+                    parameters[offset] = stage.Parameter;
+                    parameters[offset + 1] = (float)deepFilter.ResamplingQuality;
+                    parameters[offset + 2] = deepFilter.HighBandPercent;
+                    break;
                 case FilterKind.Equalizer:
                     var eq = stage.Equalizer ?? EqualizerSettings.Flat;
                     parameters[offset] = eq.LowDb;

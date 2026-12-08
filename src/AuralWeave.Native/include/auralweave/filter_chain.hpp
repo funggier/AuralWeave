@@ -1,5 +1,5 @@
 #pragma once
-#include "auralweave/rnnoise_processor.hpp"
+#include "auralweave/deepfilter_processor.hpp"
 #include "auralweave/voice_filters.hpp"
 #include "auralweave/vst_plugin.hpp"
 #include <array>
@@ -15,7 +15,7 @@ namespace auralweave {
 // Blank/unselected slots are OMITTED from the native graph.
 enum class FilterKind : int {
     gain = 1, rnnoise = 2, noise_gate = 3, limiter = 4, equalizer = 5,
-    compressor = 6, equalizer_5_band = 8, equalizer_7_band = 9, vst2 = 10
+    compressor = 6, equalizer_5_band = 8, equalizer_7_band = 9, vst2 = 10, deepfilternet3 = 11
 };
 
 struct FilterSpec {
@@ -42,6 +42,7 @@ private:
         explicit Stage(FilterSpec spec) : spec(spec) {}
         FilterSpec spec;
         std::unique_ptr<RnnoiseProcessor> noise;
+        std::unique_ptr<DeepFilterProcessor> deepfilter;
         std::unique_ptr<Equalizer> equalizer;
         std::unique_ptr<Compressor> compressor;
         float threshold{};

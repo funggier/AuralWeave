@@ -657,13 +657,13 @@ AW_API int aw_set_filter_chain_v4(void* handle, const int* kinds, const float* p
         kinds, parameters, enabled, count, 7, auralweave::FilterKind::vst2, plugins) ? 1 : 0; }
     catch (...) { return 0; }
 }
-// v5 supports a per-filter RNNoise module path without changing existing ABI.
+// v5 supports a per-filter RNNoise module path and the built-in DeepFilterNet3.
 AW_API int aw_set_filter_chain_v5(void* handle, const int* kinds, const float* parameters,
                                   const int* enabled, void* const* plugins,
                                   const wchar_t* const* rnnoise_paths, int count) noexcept {
     if (!handle) return 0;
     try { return static_cast<NativeRoute*>(handle)->set_filter_chain(
-        kinds, parameters, enabled, count, 7, auralweave::FilterKind::vst2,
+        kinds, parameters, enabled, count, 7, auralweave::FilterKind::deepfilternet3,
         plugins, rnnoise_paths) ? 1 : 0; }
     catch (...) { return 0; }
 }

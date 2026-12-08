@@ -54,41 +54,8 @@ public partial class MainWindow
             RefreshFilterRows();
         };
 
-        // RNNoise always operates internally at 48 kHz. These choices
-        // affect only its input/output sample-rate conversion.
-        var qualityChoices = new List<KeyValuePair<RnnoiseResamplingQuality, string>>
-        {
-            new(RnnoiseResamplingQuality.LegacyLinear, "Fast / Legacy (Linear)"),
-            new(RnnoiseResamplingQuality.Balanced, "Balanced (32-tap FIR)"),
-            new(RnnoiseResamplingQuality.HighQuality, "High Quality (64-tap FIR) · Default"),
-            new(RnnoiseResamplingQuality.MaximumQuality, "Maximum Quality (96-tap FIR)")
-        };
-        var qualityRow = new Grid { Margin = new Thickness(8, 9, 8, 0) };
-        qualityRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(166) });
-        qualityRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        qualityRow.Children.Add(new TextBlock
-        {
-            Text = "Resampling",
-            VerticalAlignment = VerticalAlignment.Center
-        });
-        var qualityPicker = new ComboBox
-        {
-            ItemsSource = qualityChoices,
-            SelectedItem = qualityChoices.First(choice => choice.Key == filter.RnnoiseQuality),
-            DisplayMemberPath = "Value",
-            ToolTip = "48 kHz RNNoise processing; choose conversion quality for other device sample rates"
-        };
-        Grid.SetColumn(qualityPicker, 1);
-        qualityRow.Children.Add(qualityPicker);
-        panel.Children.Add(qualityRow);
-        qualityPicker.SelectionChanged += (_, _) =>
-        {
-            if (_refreshingFilters ||
-                qualityPicker.SelectedItem is not KeyValuePair<RnnoiseResamplingQuality, string> choice)
-                return;
-            QueueFilterSettings(filter.Id, stage => stage with { RnnoiseQuality = choice.Key });
-            RefreshFilterRows();
-        };
+        BuildDenoiserResampling(panel, filter.RnnoiseQuality, quality =>
+            QueueFilterSettings(filter.Id, stage => stage with { RnnoiseQuality = quality }));
 
         // Continuous 0.1% control. At exactly 0% the dry high-band DSP
         // path is disabled, preserving noise suppression and avoiding CPU work.

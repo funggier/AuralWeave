@@ -1,4 +1,4 @@
-param([switch]$ListDevices)
+param([switch]$ListDevices, [switch]$CollectDeepFilterLicenses)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -22,6 +22,27 @@ if (!(Test-Path -LiteralPath (Join-Path $third 'COPYING'))) {
 
 $out = Join-Path $root 'build\native'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
+$rustTool = Join-Path $root 'build\deepfilter-toolchain'
+$localCargo = Join-Path $rustTool 'cargo\bin\cargo.exe'
+$rustEnvironment = 'set "CARGO_NET_GIT_FETCH_WITH_CLI=true" && set "RUSTFLAGS=-C target-feature=+crt-static" && '
+if (Test-Path -LiteralPath $localCargo) {
+    $cargo = $localCargo
+    $rustEnvironment += 'set "CARGO_HOME=' + (Join-Path $rustTool 'cargo') + '" && ' +
+        'set "RUSTUP_HOME=' + (Join-Path $rustTool 'rustup') + '" && '
+} else {
+    $cargoCommand = Get-Command cargo.exe -ErrorAction SilentlyContinue
+    if (!$cargoCommand) { throw 'Rustup and Rust 1.93.0 are required to build the DeepFilterNet3 runtime.' }
+    $cargo = $cargoCommand.Source
+}
+$rustTarget = 'x86_64-pc-windows-msvc'
+$rustManifest = Join-Path $root 'src\AuralWeave.DeepFilter\Cargo.toml'
+$rustOut = Join-Path $root 'build\deepfilter'
+$rustArgs = ' --locked --manifest-path "' + $rustManifest + '"'
+$compileDeepFilter = $rustEnvironment + '"' + $cargo + '" +1.93.0 build --release --target ' +
+    $rustTarget + ' --target-dir "' + $rustOut + '"' + $rustArgs
+$deepFilterOutput = Join-Path $rustOut "$rustTarget\release"
+$deepFilterRuntime = Join-Path $deepFilterOutput 'auralweave_deepfilter.dll'
+$deepFilterLib = ' "' + (Join-Path $deepFilterOutput 'auralweave_deepfilter.dll.lib') + '" '
 
 $rnNames = @('denoise', 'rnn', 'rnn_data', 'rnn_reader', 'pitch', 'kiss_fft', 'celt_lpc')
 $rnFiles = ($rnNames | ForEach-Object { '"' + (Join-Path $rnSrc ($_ + '.c')) + '"' }) -join ' '
@@ -35,6 +56,7 @@ $common = '/nologo /std:c++20 /EHsc /O2 /W4 /WX /utf-8 /I"' + $include +
 $graph = '"' + (Join-Path $src 'src\route_graph.cpp') + '" '
 $resampler = '"' + (Join-Path $src 'src\audio_resampler.cpp') + '" '
 $noise = '"' + (Join-Path $src 'src\rnnoise_processor.cpp') + '" '
+$deepFilter = '"' + (Join-Path $src 'src\deepfilter_processor.cpp') + '" '
 $filterChain = '"' + (Join-Path $src 'src\filter_chain.cpp') + '" '
 $voiceFilters = '"' + (Join-Path $src 'src\voice_filters.cpp') + '" '
 $vst2 = '"' + (Join-Path $src 'src\vst2_plugin.cpp') + '" '
@@ -47,19 +69,49 @@ $engine = '"' + (Join-Path $src 'src\audio_engine.cpp') + '" '
 $exe = Join-Path $out 'AuralWeaveNativeSmoke.exe'
 $dll = Join-Path $out 'AuralWeave.Native.dll'
 
-$compileTests = 'cl ' + $common + $graph + $resampler + $noise + $filterChain + $voiceFilters + $vst2 + $vst3 + $vstEditor + $catalog +
-    $tests + $rnObjs + ' /link ole32.lib propsys.lib user32.lib gdi32.lib comctl32.lib /OUT:"' + $exe + '"'
-$compileEngine = 'cl ' + $common + '/LD ' + $engine + $resampler + $noise + $filterChain + $voiceFilters + $vst2 + $vst3 + $vstEditor +
-    $catalog + $catalogApi + $rnObjs + ' /link ole32.lib propsys.lib user32.lib gdi32.lib comctl32.lib uuid.lib /OUT:"' + $dll + '"'
+$compileTests = 'cl ' + $common + $graph + $resampler + $noise + $deepFilter + $filterChain + $voiceFilters + $vst2 + $vst3 + $vstEditor + $catalog +
+    $tests + $rnObjs + ' /link ' + $deepFilterLib + 'ole32.lib propsys.lib user32.lib gdi32.lib comctl32.lib /OUT:"' + $exe + '"'
+$compileEngine = 'cl ' + $common + '/LD ' + $engine + $resampler + $noise + $deepFilter + $filterChain + $voiceFilters + $vst2 + $vst3 + $vstEditor +
+    $catalog + $catalogApi + $rnObjs + ' /link ' + $deepFilterLib + 'ole32.lib propsys.lib user32.lib gdi32.lib comctl32.lib uuid.lib /OUT:"' + $dll + '"'
 
 Push-Location $out
 try {
     & cmd.exe /d /s /c ('call "' + $vcvars + '" >nul && ' +
-        $compileRnnoise + ' && ' + $compileTests + ' && ' + $compileEngine)
+        $compileDeepFilter + ' && ' + $compileRnnoise + ' && ' + $compileTests + ' && ' + $compileEngine)
     if ($LASTEXITCODE -ne 0) { throw "Native compile/link failed ($LASTEXITCODE)" }
+    Copy-Item -LiteralPath $deepFilterRuntime -Destination $out -Force
     if ($ListDevices) { & $exe --devices } else { & $exe }
     if ($LASTEXITCODE -ne 0) { throw "Native smoke test failed ($LASTEXITCODE)" }
     if (!(Test-Path -LiteralPath $dll)) { throw 'Native WASAPI DLL was not generated' }
-    Write-Output "Native WASAPI + RNNoise library: $dll"
+    if ($CollectDeepFilterLicenses) {
+        $metadataCommand = $rustEnvironment + '"' + $cargo + '" +1.93.0 metadata --format-version 1 --offline --filter-platform ' +
+            $rustTarget + $rustArgs
+        $metadata = & cmd.exe /d /s /c ('call "' + $vcvars + '" >nul && ' + $metadataCommand)
+        if ($LASTEXITCODE -ne 0) { throw "DeepFilterNet3 dependency metadata failed ($LASTEXITCODE)" }
+        $resolved = ($metadata -join [Environment]::NewLine) | ConvertFrom-Json
+        $licenseRoot = Join-Path $out 'deepfilter-licenses'
+        New-Item -ItemType Directory -Path $licenseRoot -Force | Out-Null
+        foreach ($package in $resolved.packages | Where-Object { $_.source }) {
+            $directory = Split-Path $package.manifest_path -Parent
+            if ($package.name -eq 'deep_filter') { $directory = Split-Path $directory -Parent }
+            $files = Get-ChildItem -LiteralPath $directory -File |
+                Where-Object { $_.Name -match '^(LICENSE|LICENCE|COPYING|NOTICE|UNLICENSE)([-._].*)?$' }
+            $destination = Join-Path $licenseRoot ($package.name + '-' + $package.version)
+            New-Item -ItemType Directory -Path $destination -Force | Out-Null
+            foreach ($file in $files) {
+                Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
+            }
+            if ($package.license_file) {
+                $declaredLicense = Join-Path (Split-Path $package.manifest_path -Parent) $package.license_file
+                Copy-Item -LiteralPath $declaredLicense -Destination $destination -Force
+            }
+            Set-Content -LiteralPath (Join-Path $destination 'PACKAGE.txt') -Encoding UTF8 -Value @(
+                "$($package.name) $($package.version)"
+                "License: $($package.license)"
+                "Source: $($package.repository)"
+            )
+        }
+    }
+    Write-Output "Native WASAPI, RNNoise and DeepFilterNet3 library: $dll"
 }
 finally { Pop-Location }

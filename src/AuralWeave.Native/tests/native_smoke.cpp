@@ -41,6 +41,61 @@ static std::vector<float> tone(unsigned rate, double frequency) {
     return samples;
 }
 
+static void check_deepfilter() {
+    constexpr auto kind = FilterKind::deepfilternet3;
+    const std::array<float, 4> dry{.13F, -.27F, .04F, -.03F};
+    auto bypassed = dry;
+    FilterChain bypass(192000, 2, {{kind, 0.0F, true}, {kind, 24.0F, false}});
+    bypass.process(bypassed.data(), 2);
+    expect(bypassed == dry, "disabled and 0 dB DeepFilterNet3 stages bypass exactly");
+    expect(!valid_filter_spec({kind, 101.0F}) &&
+           !valid_filter_spec({kind, 24.0F, true, {0.0F, -0.1F}}),
+           "DeepFilterNet3 rejects out-of-range attenuation and high-band mix");
+
+    for (const auto rate : {48000U, 192000U}) {
+        FilterChain chain(rate, 2, {{kind, 24.0F, true}});
+        const std::size_t frames = rate / 2;
+        std::vector<float> samples(frames * 2);
+        std::uint32_t rng = 42;
+        double dry_energy = 0.0;
+        for (std::size_t i = 0; i < frames; ++i) {
+            rng = rng * 1664525U + 1013904223U;
+            const auto value = (static_cast<float>(rng >> 16) / 32768.0F - 1.0F) * 0.1F;
+            samples[2 * i] = value;
+            if (i >= frames / 2) dry_energy += static_cast<double>(value) * value;
+        }
+        const auto start = std::chrono::steady_clock::now();
+        for (std::size_t offset = 0; offset < frames;) {
+            const auto count = std::min(frames - offset, std::size_t{377});
+            chain.process(samples.data() + offset * 2, count);
+            offset += count;
+        }
+        const auto elapsed = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start).count();
+        double wet_energy = 0.0;
+        for (std::size_t i = frames / 2; i < frames; ++i) {
+            const auto value = samples[2 * i];
+            if (!std::isfinite(value) || std::fabs(samples[2 * i + 1]) > 1e-6F)
+                throw std::runtime_error("DeepFilterNet3 invalid stereo output");
+            wet_energy += static_cast<double>(value) * value;
+        }
+        std::cout << "DeepFilterNet3 stereo " << rate << " Hz: 500 ms of audio in "
+                  << elapsed << " ms; noise RMS ratio " << std::sqrt(wet_energy / dry_energy) << "\n";
+        expect(wet_energy > 0.0 && wet_energy < dry_energy * 0.49,
+               "DeepFilterNet3 reduces noise and preserves channel separation");
+    }
+
+    auto dry_high = tone(192000, 36000.0);
+    auto mixed_high = dry_high;
+    FilterChain suppressed(192000, 1, {{kind, 24.0F, true}});
+    FilterChain mixed(192000, 1, {{kind, 24.0F, true, {0.0F, 100.0F}}});
+    suppressed.process(dry_high.data(), dry_high.size());
+    mixed.process(mixed_high.data(), mixed_high.size());
+    expect(tone_level(dry_high, 192000, 36000.0) < 0.005 &&
+           tone_level(mixed_high, 192000, 36000.0) > 0.09,
+           "DeepFilterNet3 high-band mix restores a 36 kHz tone at 192 kHz");
+}
+
 static void check_voice_filters() {
     const std::array<float, 4> input{.13F, -.27F, .8F, -.45F};
     auto bypassed = input;
@@ -232,6 +287,7 @@ int wmain(int argc, wchar_t* argv[]) {
                    [](float f){ return std::isfinite(f) && std::fabs(f) <= 1.0F; }),
                "RNNoise may repeat as separately owned ordered filter instances");
         check_voice_filters();
+        check_deepfilter();
 
         StreamResampler down(192000, 2, 48000, 2);
         std::vector<float> down_input(1920 * 2, .25F);

@@ -6,6 +6,7 @@ AuralWeave เป็นโปรแกรม Portable สำหรับจั�
 
 - รับเสียงจากไมโครโฟน, Line In, USB audio หรือ playback loopback
 - เรียงและเพิ่ม Gain, RNNoise (Standard ในตัว และโมเดลเสริมแบบโมดูลที่ติดตั้ง/ลบ/รีเฟรชได้), Noise Gate, Limiter, Compressor และ EQ แบบ 3, 5 หรือ 7 ย่าน ซ้ำได้
+- เพิ่ม DeepFilterNet3 สำหรับลดเสียงรบกวนในเสียงพูด ตั้งระดับการลดเสียงรบกวนและคุณภาพการแปลง sample rate ได้จากการ์ดฟิลเตอร์
 - ส่งเสียงพร้อมกันหลายเอาต์พุต พร้อมปรับ Gain และ Mute แยกกัน
 - เพิ่มเอฟเฟกต์ VST2 (.dll) และ VST3 (.vst3) แบบ 64 บิตจาก **Custom Location** หรือ **Common Files** แล้วเลือกปลั๊กอินและฟอร์แมตที่ต้องการ [คู่มือ VST Plugin](docs/VST_PLUGINS.md)
 - บันทึกและนำเข้า Filter Presets แบบ Portable
@@ -27,7 +28,7 @@ AuralWeave เป็นโปรแกรม Portable สำหรับจั�
 
 ## Development
 
-Windows 10 22H2 x64 เป็นระบบทดสอบหลัก ใช้ MSVC C++ และ .NET 8 SDK
+Windows 10 22H2 x64 เป็นระบบทดสอบหลัก ใช้ MSVC C++, .NET 8 SDK และ Rust 1.93.0 ผ่าน Rustup สำหรับบิลด์ DeepFilterNet3
 
 ```powershell
 .\scripts\build-windows.ps1 -RunDeviceDiagnostics

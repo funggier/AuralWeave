@@ -14,6 +14,8 @@ Presets with **VST Plugin (Common Files)** use schema 6 and restore the card's s
 
 ## Controls
 
+Presets containing **DeepFilterNet3** use schema 9. They store the stage's attenuation limit, resampling quality and high-band mix. DeepFilterNet3 runs at 48 kHz internally. At 0 dB the stage bypasses processing, and 0% high-band mix leaves the original frequencies above 24 kHz out of the processed signal. The full-band model is bundled with the Windows app.
+
 - **SAVE:** saves named local preset; prompts before overwrite.
 - **LOAD:** selects an existing local preset and replaces the current filter chain only.
 - **IMPORT:** choose an `.awfilter` file from any folder; validate; load it; then add it to local presets, prompting before overwrite.

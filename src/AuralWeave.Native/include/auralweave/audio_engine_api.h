@@ -47,10 +47,11 @@ AW_API int aw_set_filter_chain_v4(void* handle, const int* kinds, const float* p
 
 // v5 appends one optional absolute RNNoise model path per filter; nullptr
 // selects built-in Standard. Model files must be compatible with RNNoise v0.1.1.
-// RNNoise-only additional floats in the seven-float v5 stage layout:
+// RNNoise and DeepFilterNet3 share these extras in the seven-float stage layout:
 //   offset+1 = resampling quality (0 High FIR default, 1 legacy linear,
 //                                2 Balanced FIR, 3 Maximum FIR)
 //   offset+2 = continuous dry high-band mix percent (0 Off, 0..100%)
+// DeepFilterNet3 (kind 11) uses offset+0 for attenuation limit in dB (0 bypass).
 // Other filter types retain unchanged meanings; legacy callers supply zeros.
 AW_API int aw_set_filter_chain_v5(void* handle, const int* kinds, const float* parameters,
                                   const int* enabled, void* const* plugins,

@@ -22,6 +22,8 @@ commit `6cbfd53eb348a8d394e0757b4025c6ded34eb2b6`.
   The source author states these generated weights are not subject to copyright.
   See `docs/RNNOISE_MODULES.md` for names, provenance and format limits.
 
+**DeepFilterNet3** — Hendrik Schröter and contributors. AuralWeave pins the upstream Rust runtime and full-band model weights at commit `7b14b895fe7fc42cab72b4a4c1e49c982bd6404b`. The upstream code and pretrained weights are available under MIT or Apache-2.0. The model is embedded in `auralweave_deepfilter.dll`. Upstream and Cargo dependency notices are in `licenses/deepfilter-licenses`. [Upstream source and license](https://github.com/Rikorose/DeepFilterNet/tree/7b14b895fe7fc42cab72b4a4c1e49c982bd6404b)
+
 **RustAudio/vst-rs** — MIT-licensed reference for the VST2 ABI layout and operation numbers used by AuralWeave's C++ host. Reference commit `ab74a5682df4fc08e1f78a28fac12aad1ff5fe0b`. The original license is stored in `third_party/vst-rs/LICENSE` and included in the Portable ZIP as `licenses/vst-rs-MIT.txt`. [Upstream project](https://github.com/RustAudio/vst-rs/tree/ab74a5682df4fc08e1f78a28fac12aad1ff5fe0b)
 
 **Steinberg VST3 Plug-In Interfaces** — MIT. Selected unmodified headers from tag `v3.8.0_build_66`, commit `31d6eeba6daaa3e2a8bfbe3e7a90ca0b7fbfbc1c` are in `third_party/vst3/pluginterfaces`. License: `third_party/vst3/LICENSE.txt`, copied to `licenses/Steinberg-VST3-MIT.txt` in the Windows ZIP. [Upstream project](https://github.com/steinbergmedia/vst3_pluginterfaces/tree/v3.8.0_build_66)

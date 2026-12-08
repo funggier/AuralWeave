@@ -6,6 +6,7 @@
 - Visual Studio Community 2026; MSVC toolsets detected under `C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC`
 - .NET SDK 8, 9 and 10 installed (app currently targets .NET 8 Windows)
 - Build scripts locate MSVC using `vswhere` and initialize its environment with `vcvars64.bat`; the compiler does **not** need to appear in the global PATH.
+- Install the pinned Rust toolchain with `rustup toolchain install 1.93.0 --profile minimal` before building. Cargo fetches the locked DeepFilterNet3 sources and dependencies on the first build. The packaged model and runtime work offline.
 
 ## Full local build and tests
 

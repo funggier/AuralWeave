@@ -15,7 +15,8 @@ public enum FilterKind
     PitchShift = 7, // Reserved for reading v0.4.0 presets.
     Equalizer5Band = 8,
     Equalizer7Band = 9,
-    Vst2 = 10
+    Vst2 = 10,
+    DeepFilterNet3 = 11
 }
 
 // ABI choices: zero is the default High Quality FIR, including old filter presets.
@@ -27,7 +28,16 @@ public enum RnnoiseResamplingQuality
     MaximumQuality = 3
 }
 
-// High-band mix is a continuous percentage, 0 = completely disabled.
+public sealed record DeepFilterNetSettings(
+    RnnoiseResamplingQuality ResamplingQuality = RnnoiseResamplingQuality.HighQuality,
+    float HighBandPercent = 0f)
+{
+    public static DeepFilterNetSettings Default { get; } = new();
+
+    public bool IsValid() => Enum.IsDefined(ResamplingQuality) &&
+        float.IsFinite(HighBandPercent) && HighBandPercent is >= 0f and <= 100f;
+}
+
 public sealed record EqualizerSettings(float LowDb, float MidDb, float HighDb)
 {
     public static EqualizerSettings Flat { get; } = new(0f, 0f, 0f);
@@ -61,7 +71,8 @@ public sealed record FilterStage(
     bool VstCommonFiles = false,
     string? RnnoiseModelId = null,
     RnnoiseResamplingQuality RnnoiseQuality = RnnoiseResamplingQuality.HighQuality,
-    float RnnoiseHighBandPercent = 0f)
+    float RnnoiseHighBandPercent = 0f,
+    DeepFilterNetSettings? DeepFilterNet = null)
 {
     public static int ExtendedEqualizerBandCount(FilterKind kind) => kind switch
     {
@@ -73,6 +84,7 @@ public sealed record FilterStage(
     public static float DefaultParameter(FilterKind kind) => kind switch
     {
         FilterKind.Gain => 1f,
+        FilterKind.DeepFilterNet3 => 24f,
         FilterKind.NoiseGate => -45f,
         FilterKind.Limiter => -1f,
         _ => 0f
@@ -99,6 +111,8 @@ public static class FilterStageRules
                 (stage.RnnoiseModelId is not null &&
                  (stage.Kind != FilterKind.RnnoiseStandard ||
                   !RnnoiseModelCatalog.IsValidId(stage.RnnoiseModelId))) ||
+                (stage.DeepFilterNet is { } deepFilter &&
+                 (stage.Kind != FilterKind.DeepFilterNet3 || !deepFilter.IsValid())) ||
                 !Enum.IsDefined(stage.RnnoiseQuality) ||
                 !float.IsFinite(stage.RnnoiseHighBandPercent) ||
                 stage.RnnoiseHighBandPercent is < 0f or > 100f ||
@@ -116,6 +130,7 @@ public static class FilterStageRules
                 FilterKind.Vst2 => stage.Parameter == 0f,
                 FilterKind.Gain => stage.Parameter is >= 0f and <= 2f,
                 FilterKind.RnnoiseStandard => stage.Parameter == 0f,
+                FilterKind.DeepFilterNet3 => stage.Parameter is >= 0f and <= 100f,
                 FilterKind.NoiseGate => stage.Parameter is >= -80f and <= 0f,
                 FilterKind.Limiter => stage.Parameter is >= -24f and <= 0f,
                 FilterKind.Equalizer => stage.Parameter == 0f &&

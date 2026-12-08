@@ -11,7 +11,9 @@
 
 namespace auralweave {
 
-/// Optional dry ultrahigh-frequency component, high-passed above the RNNoise
+[[nodiscard]] ResamplerQuality denoiser_resampler_quality(int option);
+
+/// Optional dry ultrahigh-frequency component, high-passed above the denoiser
 /// Nyquist region and delayed to align with the wet processed stream.
 /// This inherently restores high-frequency *noise* as well as signal.
 class HighBandMixer final {

@@ -10,7 +10,7 @@ Push-Location $root
 try {
     # Audio input discovery and rendering both require the Native C++ DLL.
     # Never publish a UI that silently falls back to a different backend.
-    & (Join-Path $root 'scripts\build-native.ps1')
+    & (Join-Path $root 'scripts\build-native.ps1') -CollectDeepFilterLicenses:$PublishPortable
     if ($LASTEXITCODE -ne 0) { throw 'Native build returned a nonzero exit code' }
 
     $dll = Join-Path $root 'build\native\AuralWeave.Native.dll'
@@ -32,6 +32,7 @@ try {
     foreach ($project in @('src\AuralWeave.Desktop', 'src\AuralWeave.Diagnostics')) {
         $target = Join-Path $root ($project + '\bin\' + $Configuration + '\net8.0-windows\AuralWeave.Native.dll')
         Copy-Item -LiteralPath $dll -Destination $target -Force
+        Copy-Item -LiteralPath (Join-Path $root 'build\native\auralweave_deepfilter.dll') -Destination (Split-Path $target) -Force
     }
 
     # Deploy default RNNoise modules beside the portable binary, never into C:.
@@ -63,6 +64,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Portable publish failed' }
 
         Copy-Item -LiteralPath $dll -Destination (Join-Path $target 'AuralWeave.Native.dll') -Force
+        Copy-Item -LiteralPath (Join-Path $root 'build\native\auralweave_deepfilter.dll') -Destination $target -Force
         $publishModules = Join-Path $target 'models\rnnoise'
         New-Item -ItemType Directory -Force -Path $publishModules | Out-Null
         Copy-Item -Path (Join-Path $bundledModels '*') -Destination $publishModules -Recurse -Force
@@ -91,6 +93,12 @@ try {
         $licenseFolder = Join-Path $target 'licenses'
         New-Item -ItemType Directory -Force -Path $licenseFolder | Out-Null
         Copy-Item -LiteralPath (Join-Path $root 'third_party\rnnoise\COPYING') -Destination (Join-Path $licenseFolder 'RNNoise-v0.1.1-BSD-3-Clause.txt') -Force
+        Copy-Item -LiteralPath (Join-Path $root 'build\native\deepfilter-licenses') -Destination $licenseFolder -Recurse -Force
+        # Cargo registry archives can carry timestamps earlier than ZIP supports.
+        $earliestZipDate = [datetime]::new(1980, 1, 2)
+        Get-ChildItem -LiteralPath (Join-Path $licenseFolder 'deepfilter-licenses') -Recurse -File |
+            Where-Object { $_.LastWriteTime -lt $earliestZipDate } |
+            ForEach-Object { $_.LastWriteTime = $earliestZipDate }
 
 
         Copy-Item -LiteralPath (Join-Path $root 'third_party\vst-rs\LICENSE') -Destination (Join-Path $licenseFolder 'vst-rs-MIT.txt') -Force

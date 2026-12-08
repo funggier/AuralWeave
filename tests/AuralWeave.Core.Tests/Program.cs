@@ -472,6 +472,24 @@ try
             [new FilterStage(Guid.NewGuid(), FilterKind.RnnoiseStandard)]).SchemaVersion == 2,
         "RNNoise default processing choices preserve existing preset formats");
 
+    var deepFilter = new FilterStage(Guid.NewGuid(), FilterKind.DeepFilterNet3,
+        Parameter: 18.5f, DeepFilterNet: new(RnnoiseResamplingQuality.Balanced, 27.5f));
+    var deepPreset = advancedStore.Create("DeepFilterNet3 processing", [advancedRnnoise, deepFilter]);
+    var deepRestored = FilterPresetStore.Restore(FilterPresetStore.ReadFile(
+        advancedStore.Save(deepPreset).FilePath));
+    Verify(deepPreset.SchemaVersion == 9 && (deepRestored[1] with { Id = deepFilter.Id }) == deepFilter &&
+           (deepRestored[0] with { Id = advancedRnnoise.Id }) == advancedRnnoise,
+        "DeepFilterNet3 settings round-trip with an RNNoise stage in preset schema 9");
+    try
+    {
+        FilterPresetStore.Validate(deepPreset with { SchemaVersion = 8 });
+        throw new Exception("DeepFilterNet3 unexpectedly accepted as schema 8");
+    }
+    catch (InvalidDataException)
+    {
+        Verify(true, "Older preset schemas reject the new DeepFilterNet3 stage");
+    }
+
     var modularFilter = new FilterStage(Guid.NewGuid(), FilterKind.RnnoiseStandard,
         RnnoiseModelId: installed.Id);
     var modularPreset = new FilterPresetStore(Path.Combine(modelTestRoot, "presets"))
