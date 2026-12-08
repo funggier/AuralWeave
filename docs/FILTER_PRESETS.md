@@ -14,7 +14,9 @@ Presets with **VST Plugin (Common Files)** use schema 6 and restore the card's s
 
 ## Controls
 
-Presets containing **DeepFilterNet3** use schema 9. They store the stage's attenuation limit, resampling quality and high-band mix. DeepFilterNet3 runs at 48 kHz internally. At 0 dB the stage bypasses processing, and 0% high-band mix leaves the original frequencies above 24 kHz out of the processed signal. The full-band model is bundled with the Windows app.
+Presets with the standard **DeepFilterNet3** stage use schema 9. They store the stage's attenuation limit, resampling quality and high-band mix. DeepFilterNet3 runs at 48 kHz internally. At 0 dB the stage bypasses processing, and 0% high-band mix leaves the original frequencies above 24 kHz out of the processed signal.
+
+Presets using **DeepFilterNet3 Low** or **Mono (Mix L/R)** in either denoiser use schema 10. The mono option averages left and right before denoising and copies the result to both channels. Presets saved with the standard model and stereo channel mode still use their earlier schema.
 
 - **SAVE:** saves named local preset; prompts before overwrite.
 - **LOAD:** selects an existing local preset and replaces the current filter chain only.

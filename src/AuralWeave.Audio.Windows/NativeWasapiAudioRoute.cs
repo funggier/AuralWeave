@@ -80,10 +80,9 @@ public sealed class NativeWasapiAudioRoute : IDisposable
                     handles[i] = plugins![stage.Id].Handle;
                     break;
                 case FilterKind.RnnoiseStandard:
-                    // v5's seven-float layout includes reserved fields;
-                    // RNNoise processing modes occupy the first two extras.
                     parameters[offset + 1] = (float)stage.RnnoiseQuality;
                     parameters[offset + 2] = stage.RnnoiseHighBandPercent;
+                    parameters[offset + 3] = stage.MixToMono ? 1f : 0f;
                     if (stage.Enabled && stage.RnnoiseModelId is { } modelId)
                         modelPaths[i] = models.ResolvePath(modelId);
                     break;
@@ -92,6 +91,8 @@ public sealed class NativeWasapiAudioRoute : IDisposable
                     parameters[offset] = stage.Parameter;
                     parameters[offset + 1] = (float)deepFilter.ResamplingQuality;
                     parameters[offset + 2] = deepFilter.HighBandPercent;
+                    parameters[offset + 3] = stage.MixToMono ? 1f : 0f;
+                    parameters[offset + 4] = (float)deepFilter.Model;
                     break;
                 case FilterKind.Equalizer:
                     var eq = stage.Equalizer ?? EqualizerSettings.Flat;

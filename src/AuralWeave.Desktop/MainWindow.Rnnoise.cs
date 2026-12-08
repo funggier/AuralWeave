@@ -54,6 +54,7 @@ public partial class MainWindow
             RefreshFilterRows();
         };
 
+        BuildDenoiserChannels(panel, filter);
         BuildDenoiserResampling(panel, filter.RnnoiseQuality, quality =>
             QueueFilterSettings(filter.Id, stage => stage with { RnnoiseQuality = quality }));
 

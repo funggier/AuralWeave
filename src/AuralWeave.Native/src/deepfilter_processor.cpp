@@ -5,7 +5,7 @@
 #include <stdexcept>
 
 extern "C" {
-    DeepFilterState* aw_df_create(std::uint32_t channels, float attenuation_db);
+    DeepFilterState* aw_df_create_model(std::uint32_t channels, float attenuation_db, std::uint32_t model);
     int aw_df_process(DeepFilterState* state, const float* input, float* output);
     void aw_df_destroy(DeepFilterState* state);
     std::uint32_t aw_df_delay_frames(const DeepFilterState* state);
@@ -19,14 +19,18 @@ void DeepFilterProcessor::StateDeleter::operator()(DeepFilterState* state) const
 
 DeepFilterProcessor::DeepFilterProcessor(std::uint32_t sample_rate, std::uint16_t channels,
                                          float attenuation_db, int quality,
-                                         float high_band_percent)
+                                         float high_band_percent, DeepFilterModel model)
     : channels_(channels),
       chunk_limit_(std::clamp<std::size_t>(sample_rate / 100, 1, ChunkFrames)),
       high_band_gain_(high_band_percent * 0.01F),
       input_(sample_rate, channels, ModelRate, channels, 100, denoiser_resampler_quality(quality)),
       output_(ModelRate, channels, sample_rate, channels, 100, denoiser_resampler_quality(quality)),
-      model_(aw_df_create(channels, attenuation_db)) {
-    if (!model_) throw std::runtime_error("Cannot initialize the embedded DeepFilterNet3 model");
+      model_(aw_df_create_model(channels, attenuation_db, static_cast<std::uint32_t>(model))) {
+    if (!model_) {
+        if (model == DeepFilterModel::low_latency)
+            throw std::runtime_error("Cannot initialize DeepFilterNet3 Low. Check the portable models/deepfilter folder.");
+        throw std::runtime_error("Cannot initialize the embedded DeepFilterNet3 model");
+    }
 
     // An extra sample covers interpolation across packet boundaries.
     output_.push(frame_.data(), HopFrames + 1);

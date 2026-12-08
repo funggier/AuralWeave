@@ -480,6 +480,8 @@ try
     Verify(deepPreset.SchemaVersion == 9 && (deepRestored[1] with { Id = deepFilter.Id }) == deepFilter &&
            (deepRestored[0] with { Id = advancedRnnoise.Id }) == advancedRnnoise,
         "DeepFilterNet3 settings round-trip with an RNNoise stage in preset schema 9");
+    Verify(!deepRestored[1].MixToMono && deepRestored[1].DeepFilterNet?.Model == DeepFilterNetModel.Standard,
+        "Schema 9 restores the standard model and preserves stereo");
     try
     {
         FilterPresetStore.Validate(deepPreset with { SchemaVersion = 8 });
@@ -488,6 +490,29 @@ try
     catch (InvalidDataException)
     {
         Verify(true, "Older preset schemas reject the new DeepFilterNet3 stage");
+    }
+
+    var rnMono = advancedRnnoise with { MixToMono = true };
+    var deepLow = deepFilter with
+    {
+        DeepFilterNet = (deepFilter.DeepFilterNet ?? DeepFilterNetSettings.Default) with
+        { Model = DeepFilterNetModel.LowLatency },
+        MixToMono = true
+    };
+    var lowPreset = advancedStore.Create("Mono and Low preset", [rnMono, deepLow]);
+    var lowRestored = FilterPresetStore.Restore(FilterPresetStore.ReadFile(
+        advancedStore.Save(lowPreset).FilePath));
+    Verify(lowPreset.SchemaVersion == 10 && (lowRestored[0] with { Id = rnMono.Id }) == rnMono &&
+           (lowRestored[1] with { Id = deepLow.Id }) == deepLow,
+        "Schema 10 preserves the model choice and each denoiser's mono setting");
+    try
+    {
+        FilterPresetStore.Validate(lowPreset with { SchemaVersion = 9 });
+        throw new Exception("Mono and DeepFilterNet3 Low unexpectedly accepted in schema 9");
+    }
+    catch (InvalidDataException)
+    {
+        Verify(true, "Schema 9 rejects the new denoiser options");
     }
 
     var modularFilter = new FilterStage(Guid.NewGuid(), FilterKind.RnnoiseStandard,

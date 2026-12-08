@@ -44,6 +44,10 @@ jobs:
             foreach ($file in @('AuralWeave.exe', 'AuralWeave.Native.dll', 'auralweave_deepfilter.dll', 'RELEASE_NOTES.md')) {
               if (!$zip.GetEntry($file)) { throw "Portable ZIP is missing $file" }
             }
+            $lowModel = $zip.Entries | Where-Object {
+              $_.FullName.Replace('\', '/') -eq 'models/deepfilter/DeepFilterNet3_ll_onnx.tar.gz'
+            }
+            if (!$lowModel -or $lowModel.Length -eq 0) { throw 'Portable ZIP is missing the DeepFilterNet3 Low model.' }
 
             $forbidden = @($zip.Entries | Where-Object { $_.FullName -match '(?i)\.(sys|inf|cat|pdb)$' })
             if ($forbidden.Count) {

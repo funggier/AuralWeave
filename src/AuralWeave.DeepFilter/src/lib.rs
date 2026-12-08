@@ -18,8 +18,26 @@ pub struct DeepFilter {
 }
 
 static MODEL_DATA: OnceLock<DfParams> = OnceLock::new();
+static LOW_LATENCY_MODEL_DATA: OnceLock<DfParams> = OnceLock::new();
 
-fn create(channels: usize, attenuation_db: f32) -> Option<DeepFilter> {
+fn model_params(model: u32) -> Option<DfParams> {
+    match model {
+        0 => Some(MODEL_DATA.get_or_init(DfParams::default).clone()),
+        1 => {
+            if let Some(weights) = LOW_LATENCY_MODEL_DATA.get() {
+                return Some(weights.clone());
+            }
+            let path = std::env::current_exe().ok()?;
+            let archive = path.parent()?.join("models").join("deepfilter")
+                .join("DeepFilterNet3_ll_onnx.tar.gz");
+            let weights = DfParams::new(archive).ok()?;
+            Some(LOW_LATENCY_MODEL_DATA.get_or_init(|| weights).clone())
+        }
+        _ => None,
+    }
+}
+
+fn create(channels: usize, attenuation_db: f32, model: u32) -> Option<DeepFilter> {
     if !(1..=2).contains(&channels) || !(0.0..=100.0).contains(&attenuation_db) {
         return None;
     }
@@ -32,7 +50,7 @@ fn create(channels: usize, attenuation_db: f32) -> Option<DeepFilter> {
     let worker = thread::Builder::new()
         .name("AuralWeave DeepFilterNet3".into())
         .spawn(move || {
-            let weights = MODEL_DATA.get_or_init(DfParams::default).clone();
+            let Some(weights) = model_params(model) else { return };
             let params = RuntimeParams::default_with_ch(channels)
                 .with_atten_lim(attenuation_db.max(0.01))
                 .with_thresholds(-15.0, 35.0, 35.0);
@@ -64,7 +82,16 @@ fn create(channels: usize, attenuation_db: f32) -> Option<DeepFilter> {
 
 #[no_mangle]
 pub extern "C" fn aw_df_create(channels: u32, attenuation_db: f32) -> *mut DeepFilter {
-    match catch_unwind(|| create(channels as usize, attenuation_db)) {
+    aw_df_create_model(channels, attenuation_db, 0)
+}
+
+#[no_mangle]
+pub extern "C" fn aw_df_create_model(
+    channels: u32,
+    attenuation_db: f32,
+    model: u32,
+) -> *mut DeepFilter {
+    match catch_unwind(|| create(channels as usize, attenuation_db, model)) {
         Ok(Some(state)) => Box::into_raw(Box::new(state)),
         _ => ptr::null_mut(),
     }

@@ -45,7 +45,8 @@ static void check_deepfilter() {
     constexpr auto kind = FilterKind::deepfilternet3;
     const std::array<float, 4> dry{.13F, -.27F, .04F, -.03F};
     auto bypassed = dry;
-    FilterChain bypass(192000, 2, {{kind, 0.0F, true}, {kind, 24.0F, false}});
+    FilterChain bypass(192000, 2, {{kind, 0.0F, true, {0, 0, 1, 1}},
+                                  {kind, 24.0F, false, {0, 0, 1, 1}}});
     bypass.process(bypassed.data(), 2);
     expect(bypassed == dry, "disabled and 0 dB DeepFilterNet3 stages bypass exactly");
     expect(!valid_filter_spec({kind, 101.0F}) &&
@@ -94,6 +95,71 @@ static void check_deepfilter() {
     expect(tone_level(dry_high, 192000, 36000.0) < 0.005 &&
            tone_level(mixed_high, 192000, 36000.0) > 0.09,
            "DeepFilterNet3 high-band mix restores a 36 kHz tone at 192 kHz");
+}
+
+static void check_denoiser_channel_modes() {
+    constexpr unsigned rate = 48000;
+    auto left = tone(rate, 830.0);
+    const auto right = tone(rate, 1650.0);
+    std::vector<float> stereo(left.size() * 2);
+    for (std::size_t frame = 0; frame < left.size(); ++frame) {
+        stereo[frame * 2] = left[frame];
+        stereo[frame * 2 + 1] = right[frame];
+        left[frame] = (left[frame] + right[frame]) * 0.5F;
+    }
+    for (const auto spec : {FilterSpec{FilterKind::rnnoise, 0.0F, true, {0, 0, 1}},
+                            FilterSpec{FilterKind::deepfilternet3, 24.0F, true, {0, 0, 1}},
+                            FilterSpec{FilterKind::deepfilternet3, 24.0F, true, {0, 0, 1, 1}}}) {
+        FilterChain mix(rate, 2, {spec});
+        FilterChain reference(rate, 1, {spec});
+        auto mixed = stereo;
+        auto mono = left;
+        for (std::size_t offset = 0; offset < mono.size();) {
+            const auto size = std::min(mono.size() - offset, std::size_t{273});
+            mix.process(mixed.data() + offset * 2, size);
+            reference.process(mono.data() + offset, size);
+            offset += size;
+        }
+        bool matches = true;
+        for (std::size_t frame = 0; frame < mono.size(); ++frame) {
+            matches = matches && std::fabs(mixed[frame * 2] - mono[frame]) < 1e-6F &&
+                mixed[frame * 2] == mixed[frame * 2 + 1];
+        }
+        expect(matches && std::any_of(mono.begin(), mono.end(), [](float value) {
+            return std::fabs(value) > 0.0005F;
+        }), "Mono denoising matches one model fed the L/R average and duplicates its output");
+    }
+}
+
+static void check_deepfilter_low_delay() {
+    constexpr unsigned rate = 48000;
+    constexpr auto kind = FilterKind::deepfilternet3;
+    constexpr std::size_t impulse_frame = 1024;
+    const auto measure = [](float model) {
+        FilterChain chain(rate, 2, {{kind, 0.5F, true, {0, 0, 0, model}}});
+        std::vector<float> audio(4096 * 2);
+        audio[impulse_frame * 2] = 0.5F;
+        chain.process(audio.data(), audio.size() / 2);
+        std::size_t peak_at = 0;
+        float peak = 0.0F;
+        for (std::size_t frame = 0; frame < audio.size() / 2; ++frame) {
+            const auto magnitude = std::fabs(audio[2 * frame]);
+            if (magnitude > peak) {
+                peak = magnitude;
+                peak_at = frame;
+            }
+            if (!std::isfinite(magnitude) || std::fabs(audio[2 * frame + 1]) > 1e-6F)
+                throw std::runtime_error("Expected independent stereo channels for DeepFilterNet3");
+        }
+        expect(peak > 0.1F && peak_at >= impulse_frame, "DeepFilterNet3 preserves a measurable impulse");
+        return peak_at - impulse_frame;
+    };
+    const auto standard = measure(0.0F);
+    const auto low = measure(1.0F);
+    std::cout << "DeepFilterNet3 standard / Low DSP delay at 48 kHz: "
+              << standard << " / " << low << " samples\n";
+    expect(low > 0 && standard == low + 960,
+           "DeepFilterNet3 Low reduces the measured stereo DSP delay by 20 ms");
 }
 
 static void check_voice_filters() {
@@ -288,6 +354,8 @@ int wmain(int argc, wchar_t* argv[]) {
                "RNNoise may repeat as separately owned ordered filter instances");
         check_voice_filters();
         check_deepfilter();
+        check_denoiser_channel_modes();
+        check_deepfilter_low_delay();
 
         StreamResampler down(192000, 2, 48000, 2);
         std::vector<float> down_input(1920 * 2, .25F);

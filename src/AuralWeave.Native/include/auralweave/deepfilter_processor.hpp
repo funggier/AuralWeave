@@ -5,11 +5,14 @@ struct DeepFilterState;
 
 namespace auralweave {
 
+enum class DeepFilterModel : std::uint32_t { standard = 0, low_latency = 1 };
+
 /// Adapts device packets to the DeepFilterNet3 model's planar 48 kHz frames.
 class DeepFilterProcessor final {
 public:
     DeepFilterProcessor(std::uint32_t sample_rate, std::uint16_t channels,
-                        float attenuation_db, int quality, float high_band_percent);
+                        float attenuation_db, int quality, float high_band_percent,
+                        DeepFilterModel model = DeepFilterModel::standard);
     ~DeepFilterProcessor();
     void process(float* samples, std::size_t frames) noexcept;
 

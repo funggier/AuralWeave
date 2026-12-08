@@ -51,7 +51,9 @@ AW_API int aw_set_filter_chain_v4(void* handle, const int* kinds, const float* p
 //   offset+1 = resampling quality (0 High FIR default, 1 legacy linear,
 //                                2 Balanced FIR, 3 Maximum FIR)
 //   offset+2 = continuous dry high-band mix percent (0 Off, 0..100%)
+//   offset+3 = channel mode (0 preserve channels, 1 average L/R and duplicate mono output)
 // DeepFilterNet3 (kind 11) uses offset+0 for attenuation limit in dB (0 bypass).
+// DeepFilterNet3 uses offset+4 for model (0 standard, 1 Low Latency).
 // Other filter types retain unchanged meanings; legacy callers supply zeros.
 AW_API int aw_set_filter_chain_v5(void* handle, const int* kinds, const float* parameters,
                                   const int* enabled, void* const* plugins,

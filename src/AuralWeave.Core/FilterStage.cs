@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace AuralWeave.Core;
 
@@ -28,13 +29,21 @@ public enum RnnoiseResamplingQuality
     MaximumQuality = 3
 }
 
+public enum DeepFilterNetModel
+{
+    Standard = 0,
+    LowLatency = 1
+}
+
 public sealed record DeepFilterNetSettings(
     RnnoiseResamplingQuality ResamplingQuality = RnnoiseResamplingQuality.HighQuality,
-    float HighBandPercent = 0f)
+    float HighBandPercent = 0f,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    DeepFilterNetModel Model = DeepFilterNetModel.Standard)
 {
     public static DeepFilterNetSettings Default { get; } = new();
 
-    public bool IsValid() => Enum.IsDefined(ResamplingQuality) &&
+    public bool IsValid() => Enum.IsDefined(ResamplingQuality) && Enum.IsDefined(Model) &&
         float.IsFinite(HighBandPercent) && HighBandPercent is >= 0f and <= 100f;
 }
 
@@ -72,7 +81,8 @@ public sealed record FilterStage(
     string? RnnoiseModelId = null,
     RnnoiseResamplingQuality RnnoiseQuality = RnnoiseResamplingQuality.HighQuality,
     float RnnoiseHighBandPercent = 0f,
-    DeepFilterNetSettings? DeepFilterNet = null)
+    DeepFilterNetSettings? DeepFilterNet = null,
+    bool MixToMono = false)
 {
     public static int ExtendedEqualizerBandCount(FilterKind kind) => kind switch
     {
@@ -113,6 +123,7 @@ public static class FilterStageRules
                   !RnnoiseModelCatalog.IsValidId(stage.RnnoiseModelId))) ||
                 (stage.DeepFilterNet is { } deepFilter &&
                  (stage.Kind != FilterKind.DeepFilterNet3 || !deepFilter.IsValid())) ||
+                (stage.MixToMono && stage.Kind is not (FilterKind.RnnoiseStandard or FilterKind.DeepFilterNet3)) ||
                 !Enum.IsDefined(stage.RnnoiseQuality) ||
                 !float.IsFinite(stage.RnnoiseHighBandPercent) ||
                 stage.RnnoiseHighBandPercent is < 0f or > 100f ||

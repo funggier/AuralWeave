@@ -43,6 +43,7 @@ private:
         FilterSpec spec;
         std::unique_ptr<RnnoiseProcessor> noise;
         std::unique_ptr<DeepFilterProcessor> deepfilter;
+        bool mix_to_mono{};
         std::unique_ptr<Equalizer> equalizer;
         std::unique_ptr<Compressor> compressor;
         float threshold{};

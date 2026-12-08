@@ -80,15 +80,21 @@ try {
         $compileDeepFilter + ' && ' + $compileRnnoise + ' && ' + $compileTests + ' && ' + $compileEngine)
     if ($LASTEXITCODE -ne 0) { throw "Native compile/link failed ($LASTEXITCODE)" }
     Copy-Item -LiteralPath $deepFilterRuntime -Destination $out -Force
+    $metadataCommand = $rustEnvironment + '"' + $cargo + '" +1.93.0 metadata --format-version 1 --offline --filter-platform ' +
+        $rustTarget + $rustArgs
+    $metadata = & cmd.exe /d /s /c ('call "' + $vcvars + '" >nul && ' + $metadataCommand)
+    if ($LASTEXITCODE -ne 0) { throw "DeepFilterNet3 dependency metadata failed ($LASTEXITCODE)" }
+    $resolved = ($metadata -join [Environment]::NewLine) | ConvertFrom-Json
+    $deepFilterPackage = @($resolved.packages | Where-Object { $_.name -eq 'deep_filter' })
+    if ($deepFilterPackage.Count -ne 1) { throw 'Expected the pinned libDF Cargo dependency.' }
+    $upstream = Split-Path (Split-Path $deepFilterPackage[0].manifest_path -Parent) -Parent
+    $modelFolder = Join-Path $out 'models\deepfilter'
+    New-Item -ItemType Directory -Path $modelFolder -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $upstream 'models\DeepFilterNet3_ll_onnx.tar.gz') -Destination $modelFolder -Force
     if ($ListDevices) { & $exe --devices } else { & $exe }
     if ($LASTEXITCODE -ne 0) { throw "Native smoke test failed ($LASTEXITCODE)" }
     if (!(Test-Path -LiteralPath $dll)) { throw 'Native WASAPI DLL was not generated' }
     if ($CollectDeepFilterLicenses) {
-        $metadataCommand = $rustEnvironment + '"' + $cargo + '" +1.93.0 metadata --format-version 1 --offline --filter-platform ' +
-            $rustTarget + $rustArgs
-        $metadata = & cmd.exe /d /s /c ('call "' + $vcvars + '" >nul && ' + $metadataCommand)
-        if ($LASTEXITCODE -ne 0) { throw "DeepFilterNet3 dependency metadata failed ($LASTEXITCODE)" }
-        $resolved = ($metadata -join [Environment]::NewLine) | ConvertFrom-Json
         $licenseRoot = Join-Path $out 'deepfilter-licenses'
         New-Item -ItemType Directory -Path $licenseRoot -Force | Out-Null
         foreach ($package in $resolved.packages | Where-Object { $_.source }) {

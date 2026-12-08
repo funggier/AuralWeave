@@ -18,6 +18,24 @@ std::span<const double> equalizer_frequencies(FilterKind kind) noexcept {
     }
 }
 
+template<typename Processor>
+void process_denoiser(Processor& processor, float* samples, std::size_t frames,
+                      bool mix_to_mono) noexcept {
+    if (mix_to_mono) {
+        // Compact interleaved stereo into the first half of the same buffer.
+        for (std::size_t frame = 0; frame < frames; ++frame)
+            samples[frame] = (samples[2 * frame] + samples[2 * frame + 1]) * 0.5F;
+    }
+    processor.process(samples, frames);
+    if (mix_to_mono) {
+        // Expand backwards so each mono frame is still available when read.
+        for (std::size_t i = frames; i > 0; --i) {
+            const auto frame = i - 1;
+            samples[2 * frame + 1] = samples[2 * frame] = samples[frame];
+        }
+    }
+}
+
 } // namespace
 
 bool valid_filter_spec(const FilterSpec& spec) noexcept {
@@ -29,12 +47,12 @@ bool valid_filter_spec(const FilterSpec& spec) noexcept {
         case FilterKind::gain: return spec.parameter >= 0.0F && spec.parameter <= 2.0F;
         case FilterKind::rnnoise:
         case FilterKind::deepfilternet3:
-            // The first two extra lanes are the denoisers' resampling and high-band mix.
             return (spec.kind == FilterKind::rnnoise ? spec.parameter == 0.0F :
                 spec.parameter >= 0.0F && spec.parameter <= 100.0F) &&
                 second >= 0.0F && second <= 3.0F && std::floor(second) == second &&
                 third >= 0.0F && third <= 100.0F &&
-                fourth == 0.0F && fifth == 0.0F &&
+                (fourth == 0.0F || fourth == 1.0F) &&
+                (fifth == 0.0F || (fifth == 1.0F && spec.kind == FilterKind::deepfilternet3)) &&
                 sixth == 0.0F && seventh == 0.0F;
         case FilterKind::noise_gate: return spec.parameter >= -80.0F && spec.parameter <= 0.0F;
         case FilterKind::limiter: return spec.parameter >= -24.0F && spec.parameter <= 0.0F;
@@ -69,9 +87,12 @@ FilterChain::FilterChain(std::uint32_t sample_rate, std::uint16_t channels,
 
         auto& stage = stages_.back();
         const auto& [second, third, fourth, fifth, sixth, seventh] = spec.additional;
+        stage.mix_to_mono = channels == 2 && fourth == 1.0F &&
+            (spec.kind == FilterKind::rnnoise || spec.kind == FilterKind::deepfilternet3);
+        const auto denoiser_channels = stage.mix_to_mono ? std::uint16_t{1} : channels;
         switch (spec.kind) {
             case FilterKind::rnnoise:
-                stage.noise = std::make_unique<RnnoiseProcessor>(sample_rate, channels,
+                stage.noise = std::make_unique<RnnoiseProcessor>(sample_rate, denoiser_channels,
                                                                  spec.rnnoise_model_path,
                                                                  static_cast<int>(second),
                                                                  third);
@@ -79,7 +100,8 @@ FilterChain::FilterChain(std::uint32_t sample_rate, std::uint16_t channels,
             case FilterKind::deepfilternet3:
                 if (spec.parameter > 0.0F)
                     stage.deepfilter = std::make_unique<DeepFilterProcessor>(
-                        sample_rate, channels, spec.parameter, static_cast<int>(second), third);
+                        sample_rate, denoiser_channels, spec.parameter, static_cast<int>(second), third,
+                        static_cast<DeepFilterModel>(static_cast<std::uint32_t>(fifth)));
                 break;
             case FilterKind::equalizer:
             case FilterKind::equalizer_5_band:
@@ -129,10 +151,11 @@ void FilterChain::process(float* samples, std::size_t frames) noexcept {
                 break;
             case FilterKind::rnnoise:
                 if (!stage.previously_enabled) stage.noise->reset();
-                stage.noise->process(samples, frames);
+                process_denoiser(*stage.noise, samples, frames, stage.mix_to_mono);
                 break;
             case FilterKind::deepfilternet3:
-                if (stage.deepfilter) stage.deepfilter->process(samples, frames);
+                if (stage.deepfilter)
+                    process_denoiser(*stage.deepfilter, samples, frames, stage.mix_to_mono);
                 break;
             case FilterKind::noise_gate: {
                 // Envelope gate, fixed 5ms attack and 80ms release.

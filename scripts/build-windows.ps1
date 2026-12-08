@@ -6,6 +6,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+function Copy-DeepFilterModel([string]$folder) {
+    $source = Join-Path $root 'build\native\models\deepfilter\DeepFilterNet3_ll_onnx.tar.gz'
+    $destination = Join-Path $folder 'models\deepfilter'
+    New-Item -ItemType Directory -Path $destination -Force | Out-Null
+    Copy-Item -LiteralPath $source -Destination $destination -Force
+}
+
 Push-Location $root
 try {
     # Audio input discovery and rendering both require the Native C++ DLL.
@@ -33,6 +40,7 @@ try {
         $target = Join-Path $root ($project + '\bin\' + $Configuration + '\net8.0-windows\AuralWeave.Native.dll')
         Copy-Item -LiteralPath $dll -Destination $target -Force
         Copy-Item -LiteralPath (Join-Path $root 'build\native\auralweave_deepfilter.dll') -Destination (Split-Path $target) -Force
+        Copy-DeepFilterModel (Split-Path $target)
     }
 
     # Deploy default RNNoise modules beside the portable binary, never into C:.
@@ -65,6 +73,7 @@ try {
 
         Copy-Item -LiteralPath $dll -Destination (Join-Path $target 'AuralWeave.Native.dll') -Force
         Copy-Item -LiteralPath (Join-Path $root 'build\native\auralweave_deepfilter.dll') -Destination $target -Force
+        Copy-DeepFilterModel $target
         $publishModules = Join-Path $target 'models\rnnoise'
         New-Item -ItemType Directory -Force -Path $publishModules | Out-Null
         Copy-Item -Path (Join-Path $bundledModels '*') -Destination $publishModules -Recurse -Force

@@ -23,12 +23,14 @@ public sealed record FilterPresetStage(FilterKind Kind, bool Enabled, float Para
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     float RnnoiseHighBandPercent = 0f,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    DeepFilterNetSettings? DeepFilterNet = null)
+    DeepFilterNetSettings? DeepFilterNet = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    bool MixToMono = false)
 {
     public FilterStage Restore() =>
         new(Guid.NewGuid(), Kind, Enabled, Parameter, Equalizer, Compressor,
             BandGainsDb, VstPlugin, VstCommonFiles, RnnoiseModelId,
-            RnnoiseQuality, RnnoiseHighBandPercent, DeepFilterNet);
+            RnnoiseQuality, RnnoiseHighBandPercent, DeepFilterNet, MixToMono);
 }
 public sealed record FilterPresetDocument(int SchemaVersion, string Name,
     List<FilterPresetStage> Filters);
@@ -40,7 +42,8 @@ public sealed record FilterPresetItem(string Name, string FilePath)
 
 public sealed class FilterPresetStore
 {
-    public const int CurrentSchemaVersion = 9;
+    public const int CurrentSchemaVersion = 10;
+    private const int DenoiserOptionsSchemaVersion = 10;
     private const int DeepFilterNetSchemaVersion = 9;
     private const int RnnoiseProcessingSchemaVersion = 8;
     private const int RnnoiseModelsSchemaVersion = 7;
@@ -100,7 +103,9 @@ public sealed class FilterPresetStore
         var cleanName = ValidateName(name);
         var stages = filters.ToArray();
         FilterStageRules.Validate(stages);
-        var schema = stages.Any(x => x.Kind == FilterKind.DeepFilterNet3)
+        var schema = stages.Any(x => x.MixToMono || x.DeepFilterNet?.Model == DeepFilterNetModel.LowLatency)
+            ? DenoiserOptionsSchemaVersion
+            : stages.Any(x => x.Kind == FilterKind.DeepFilterNet3)
             ? DeepFilterNetSchemaVersion
             : stages.Any(x =>
             x.RnnoiseQuality != RnnoiseResamplingQuality.HighQuality ||
@@ -117,7 +122,7 @@ public sealed class FilterPresetStore
             stages.Select(x => new FilterPresetStage(
                 x.Kind, x.Enabled, x.Parameter, x.Equalizer, x.Compressor, x.BandGainsDb,
                 x.VstPlugin, x.VstCommonFiles, x.RnnoiseModelId,
-                x.RnnoiseQuality, x.RnnoiseHighBandPercent, x.DeepFilterNet)).ToList());
+                x.RnnoiseQuality, x.RnnoiseHighBandPercent, x.DeepFilterNet, x.MixToMono)).ToList());
     }
 
     public static List<FilterStage> Restore(FilterPresetDocument preset)
@@ -210,10 +215,13 @@ public sealed class FilterPresetStore
             if ((stage.Kind == FilterKind.DeepFilterNet3 || stage.DeepFilterNet is not null) &&
                 preset.SchemaVersion < DeepFilterNetSchemaVersion)
                 throw new InvalidDataException("DeepFilterNet3 requires preset schema 9.");
+            if ((stage.MixToMono || stage.DeepFilterNet?.Model == DeepFilterNetModel.LowLatency) &&
+                preset.SchemaVersion < DenoiserOptionsSchemaVersion)
+                throw new InvalidDataException("Mono denoising and DeepFilterNet3 Low require preset schema 10.");
             if (stage.Kind == FilterKind.PitchShift &&
                 (preset.SchemaVersion != VoiceFiltersSchemaVersion ||
                  stage.Parameter is not (>= -12f and <= 12f) ||
-                 stage.Equalizer is not null || stage.Compressor is not null))
+                 stage.Equalizer is not null || stage.Compressor is not null || stage.MixToMono))
                 throw new InvalidDataException("Invalid legacy Pitch Shift entry.");
         }
         FilterStageRules.Validate(preset.Filters.Where(stage => stage.Kind != FilterKind.PitchShift)
