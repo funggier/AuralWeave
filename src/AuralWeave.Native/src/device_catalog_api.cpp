@@ -1,6 +1,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <audioclient.h>
+#include <audiopolicy.h>
 #include <mmdeviceapi.h>
 #include <wrl/client.h>
 #include "auralweave/audio_engine_api.h"
@@ -8,12 +9,48 @@
 
 #include <cstddef>
 #include <cwchar>
+#include <set>
 #include <string>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
 
 namespace {
+
+std::set<int> audio_session_processes() {
+    std::set<int> pids;
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    ComPtr<IMMDeviceCollection> outputs;
+    UINT output_count{};
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                               IID_PPV_ARGS(&enumerator))) ||
+        FAILED(enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &outputs)) ||
+        FAILED(outputs->GetCount(&output_count))) return pids;
+
+    for (UINT output_index = 0; output_index < output_count; ++output_index) {
+        ComPtr<IMMDevice> output;
+        ComPtr<IAudioSessionManager2> manager;
+        ComPtr<IAudioSessionEnumerator> sessions;
+        int session_count{};
+        if (FAILED(outputs->Item(output_index, &output)) ||
+            FAILED(output->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, &manager)) ||
+            FAILED(manager->GetSessionEnumerator(&sessions)) ||
+            FAILED(sessions->GetCount(&session_count))) continue;
+
+        for (int session_index = 0; session_index < session_count; ++session_index) {
+            ComPtr<IAudioSessionControl> session;
+            ComPtr<IAudioSessionControl2> details;
+            AudioSessionState state{};
+            DWORD pid{};
+            if (SUCCEEDED(sessions->GetSession(session_index, &session)) &&
+                SUCCEEDED(session->GetState(&state)) && state != AudioSessionStateExpired &&
+                SUCCEEDED(session.As(&details)) && details->IsSystemSoundsSession() == S_FALSE &&
+                details->GetProcessId(&pid) == S_OK && pid != 0)
+                pids.insert(static_cast<int>(pid));
+        }
+    }
+    return pids;
+}
 
 void copy_text(wchar_t* destination, std::size_t capacity,
                const std::wstring& value) noexcept {
@@ -52,6 +89,24 @@ void read_mix(const std::wstring& id, int* rate, int* channels) noexcept {
 }
 
 } // namespace
+
+AW_API int aw_audio_session_processes(int* ids, int capacity) noexcept {
+    if (capacity < 0 || (capacity > 0 && !ids)) return -1;
+    const HRESULT init = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (FAILED(init) && init != RPC_E_CHANGED_MODE) return -1;
+    int count = -1;
+    try {
+        const auto pids = audio_session_processes();
+        int index = 0;
+        for (const auto pid : pids) {
+            if (index == capacity) break;
+            ids[index++] = pid;
+        }
+        count = static_cast<int>(pids.size());
+    } catch (...) {}
+    if (SUCCEEDED(init)) CoUninitialize();
+    return count;
+}
 
 // Endpoint enumeration C ABI. kind: 0=capture, 1=render.
 // A capture device also appears as the synthetic "loopback:<render-id>" in .NET.

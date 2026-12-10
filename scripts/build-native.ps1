@@ -72,7 +72,7 @@ $dll = Join-Path $out 'AuralWeave.Native.dll'
 $compileTests = 'cl ' + $common + $graph + $resampler + $noise + $deepFilter + $filterChain + $voiceFilters + $vst2 + $vst3 + $vstEditor + $catalog +
     $tests + $rnObjs + ' /link ' + $deepFilterLib + 'ole32.lib propsys.lib user32.lib gdi32.lib comctl32.lib /OUT:"' + $exe + '"'
 $compileEngine = 'cl ' + $common + '/LD ' + $engine + $resampler + $noise + $deepFilter + $filterChain + $voiceFilters + $vst2 + $vst3 + $vstEditor +
-    $catalog + $catalogApi + $rnObjs + ' /link ' + $deepFilterLib + 'ole32.lib propsys.lib user32.lib gdi32.lib comctl32.lib uuid.lib /OUT:"' + $dll + '"'
+    $catalog + $catalogApi + $rnObjs + ' /link ' + $deepFilterLib + 'ole32.lib propsys.lib user32.lib gdi32.lib comctl32.lib uuid.lib mmdevapi.lib /OUT:"' + $dll + '"'
 
 Push-Location $out
 try {

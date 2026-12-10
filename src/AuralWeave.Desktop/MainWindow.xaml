@@ -114,7 +114,21 @@
                                        Foreground="{DynamicResource SecondaryText}"
                                        VerticalAlignment="Center" HorizontalAlignment="Right"/>
                         </DockPanel>
-                        <ComboBox x:Name="InputCombo" DisplayMemberPath="DisplayName"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="150"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="InputTypeCombo" SelectedIndex="0"
+                                      AutomationProperties.Name="Input type"
+                                      SelectionChanged="InputTypeChanged" Margin="0,0,12,0">
+                                <ComboBoxItem Content="Device"/>
+                                <ComboBoxItem Content="Applications"/>
+                            </ComboBox>
+                            <ComboBox Grid.Column="1" x:Name="InputCombo" DisplayMemberPath="DisplayName"
+                                      AutomationProperties.Name="Sound input"
+                                      DropDownOpened="InputDropdownOpened"/>
+                        </Grid>
                         <Grid Margin="0,15,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -128,7 +142,7 @@
                                        TextAlignment="Right" Foreground="{DynamicResource SecondaryText}"
                                        VerticalAlignment="Center" FontWeight="SemiBold"/>
                         </Grid>
-                        <TextBlock Text="Microphone · Line In · Playback loopback"
+                        <TextBlock x:Name="InputSourceHint" Text="Microphone · Line In · Playback loopback"
                                    Style="{StaticResource MutedCaption}" Margin="0,11,0,0"/>
                     </StackPanel>
                 </Border>

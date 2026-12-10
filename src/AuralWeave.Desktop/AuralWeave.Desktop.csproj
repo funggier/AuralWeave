@@ -8,9 +8,9 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AssemblyName>AuralWeave</AssemblyName>
     <ApplicationIcon>Assets\AuralWeave.ico</ApplicationIcon>
-    <Version>0.6.7</Version>
-    <AssemblyVersion>0.6.7.0</AssemblyVersion>
-    <FileVersion>0.6.7.0</FileVersion>
+    <Version>0.6.8</Version>
+    <AssemblyVersion>0.6.8.0</AssemblyVersion>
+    <FileVersion>0.6.8.0</FileVersion>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\AuralWeave.Audio.Windows\AuralWeave.Audio.Windows.csproj" />

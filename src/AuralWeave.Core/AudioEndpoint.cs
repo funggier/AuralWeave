@@ -6,7 +6,8 @@ public enum AudioEndpointKind
 {
     Capture,
     Loopback,
-    Render
+    Render,
+    Application
 }
 
 public sealed record AudioEndpoint(
@@ -26,7 +27,9 @@ public sealed record AudioEndpoint(
     {
         get
         {
-            var name = string.IsNullOrWhiteSpace(Name) ? "Audio device" : Name.Trim();
+            var name = string.IsNullOrWhiteSpace(Name)
+                ? (Kind == AudioEndpointKind.Application ? "Application" : "Audio device")
+                : Name.Trim();
             var metadata = new List<string>(3);
 
             if (Kind == AudioEndpointKind.Loopback)

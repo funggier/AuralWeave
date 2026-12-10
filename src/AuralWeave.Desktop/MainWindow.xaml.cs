@@ -44,6 +44,8 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _filterDebounceTimer;
     private IReadOnlyList<AudioEndpoint> _captureDevices = [];
     private IReadOnlyList<AudioEndpoint> _renderDevices = [];
+    private string? _lastDeviceInput;
+    private string? _lastApplicationInput;
     private NativeWasapiAudioRoute? _route;
     private long _captureRateMeasuredAt;
     private long _captureRateFrames;
@@ -131,23 +133,73 @@ public partial class MainWindow : Window
 
     private void RefreshClicked(object sender, RoutedEventArgs e) => RefreshDevices();
 
+    private bool ApplicationInputSelected => InputTypeCombo.SelectedIndex == 1;
+
+    private void InputTypeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (InputCombo is not null && InputSourceHint is not null)
+            RefreshInputChoices();
+    }
+
+    private void InputDropdownOpened(object sender, EventArgs e)
+    {
+        if (ApplicationInputSelected) RefreshInputChoices();
+    }
+
+    private void RefreshInputChoices()
+    {
+        if (_route is not null) return;
+        if (InputCombo.SelectedItem is AudioEndpoint previous)
+        {
+            if (previous.Kind == AudioEndpointKind.Application) _lastApplicationInput = previous.Id;
+            else _lastDeviceInput = previous.Id;
+        }
+
+        try
+        {
+            if (ApplicationInputSelected)
+            {
+                var applications = NativeApplicationAudioCatalog.Applications();
+                InputCombo.ItemsSource = applications;
+                InputCombo.SelectedItem = applications.FirstOrDefault(x => x.Id == _lastApplicationInput);
+                InputSourceHint.Text = applications.Count == 0
+                    ? "Open an application, then reopen the list or click Refresh."
+                    : "";
+                DeviceCountLabel.Text =
+                    $"{applications.Count} applications  ·  {_renderDevices.Count} outputs detected";
+            }
+            else
+            {
+                InputCombo.ItemsSource = _captureDevices;
+                InputCombo.SelectedItem = _captureDevices.FirstOrDefault(x => x.Id == _lastDeviceInput)
+                    ?? _captureDevices.FirstOrDefault(x => x.IsDefault && x.Kind == AudioEndpointKind.Capture)
+                    ?? _captureDevices.FirstOrDefault(x => x.Kind == AudioEndpointKind.Capture)
+                    ?? _captureDevices.FirstOrDefault();
+                InputSourceHint.Text = "Microphone · Line In · Playback loopback";
+                DeviceCountLabel.Text =
+                    $"{_captureDevices.Count} input/loopback sources  ·  {_renderDevices.Count} outputs detected";
+            }
+            InputSourceHint.Visibility = InputSourceHint.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            InputCombo.ItemsSource = null;
+            InputSourceHint.Text = "Click Refresh to retry.";
+            InputSourceHint.Visibility = Visibility.Visible;
+            Status("Application enumeration failed: " + ex.Message, true);
+        }
+    }
+
     private void RefreshDevices()
     {
         if (_route is not null) return;
         try
         {
-            var oldInputId = (InputCombo.SelectedItem as AudioEndpoint)?.Id;
             _captureDevices = NativeAudioDeviceCatalog.CaptureDevices();
             _renderDevices = NativeAudioDeviceCatalog.RenderDevices();
-            InputCombo.ItemsSource = _captureDevices;
-            InputCombo.SelectedItem = _captureDevices.FirstOrDefault(x => x.Id == oldInputId)
-                ?? _captureDevices.FirstOrDefault(x => x.IsDefault && x.Kind == AudioEndpointKind.Capture)
-                ?? _captureDevices.FirstOrDefault(x => x.Kind == AudioEndpointKind.Capture)
-                ?? _captureDevices.FirstOrDefault();
-            DeviceCountLabel.Text =
-                $"{_captureDevices.Count} input/loopback sources  ·  {_renderDevices.Count} outputs detected";
             RefreshOutputRows();
             Status("Devices refreshed. Route is stopped.");
+            RefreshInputChoices();
         }
         catch (Exception ex) { Status("Device enumeration failed: " + ex.Message, true); }
     }
@@ -691,6 +743,7 @@ public partial class MainWindow : Window
             StartButton.SetResourceReference(Control.BackgroundProperty, "StopButtonBrush");
             StartButton.SetResourceReference(Control.ForegroundProperty, "PrimaryText");
             RefreshButton.IsEnabled = false;
+            InputTypeCombo.IsEnabled = false;
             InputCombo.IsEnabled = false;
             RefreshOutputRows();
             Status($"Native route started: {input.DisplayName} · {_outputs.Count} output(s)");
@@ -715,6 +768,7 @@ public partial class MainWindow : Window
             StartButton.SetResourceReference(Control.BackgroundProperty, "Accent");
             StartButton.SetResourceReference(Control.ForegroundProperty, "AccentText");
             RefreshButton.IsEnabled = true;
+            InputTypeCombo.IsEnabled = true;
             InputCombo.IsEnabled = true;
             InputLevel.Value = 0;
             CaptureRateLabel.Text = "0 frames per sec";

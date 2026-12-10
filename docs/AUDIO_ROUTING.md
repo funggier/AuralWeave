@@ -17,6 +17,13 @@ Route:
 
 Windows capture and playback endpoints can belong to physical devices or virtual cables. For application-to-application routes see [VB-CABLE](VB_CABLE.md).
 
+## Sound Input
+
+- **Device** lists microphones, Line In, other recording devices and playback loopback devices.
+- **Applications** captures playback from one selected running program and its child processes at 48 kHz stereo. Open the dropdown again to update the application list.
+- The source feeds the filter chain and every configured output. The application continues to play to its original destination. If the destination is also an AuralWeave output, both copies can be heard.
+- If the selected application exits, the route stops. Select its new instance to start the route again.
+
 ## Output dropdown rules
 
 - Candidate set = currently discovered compatible output endpoints MINUS endpoints already selected in this Route.

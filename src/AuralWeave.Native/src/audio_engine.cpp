@@ -2,13 +2,17 @@
 #define NOMINMAX
 #include <windows.h>
 #include <audioclient.h>
+#include <audioclientactivationparams.h>
 #include <mmdeviceapi.h>
 #include <ksmedia.h>
+#include <tlhelp32.h>
 #include <wrl/client.h>
+#include <wrl/implements.h>
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cerrno>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -19,7 +23,9 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -55,6 +61,103 @@ public:
 private:
     HANDLE handle_{};
 };
+
+constexpr std::wstring_view application_prefix = L"application:";
+constexpr WAVEFORMATEX application_format{WAVE_FORMAT_PCM, 2, 48000, 192000, 4, 16, 0};
+
+struct CloseProcessHandle {
+    void operator()(HANDLE handle) const noexcept { CloseHandle(handle); }
+};
+using ProcessHandle = std::unique_ptr<void, CloseProcessHandle>;
+
+bool includes_this_process(DWORD target) {
+    if (target == GetCurrentProcessId()) return true;
+    const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE)
+        throw std::runtime_error("Cannot check the selected application's process tree");
+    ProcessHandle owned_snapshot(snapshot);
+    std::unordered_map<DWORD, DWORD> parents;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    if (!Process32FirstW(snapshot, &entry))
+        throw std::runtime_error("Cannot enumerate the Windows process tree");
+    do { parents.emplace(entry.th32ProcessID, entry.th32ParentProcessID); }
+    while (Process32NextW(snapshot, &entry));
+
+    auto current = GetCurrentProcessId();
+    for (std::size_t depth = 0; depth < parents.size(); ++depth) {
+        const auto parent = parents.find(current);
+        if (parent == parents.end() || !parent->second) break;
+        if (parent->second == target) return true;
+        current = parent->second;
+    }
+    return false;
+}
+
+ProcessHandle open_application(const std::wstring& source, DWORD& pid) {
+    const auto* first = source.c_str() + application_prefix.size();
+    wchar_t* separator = nullptr;
+    errno = 0;
+    const auto actual_pid = std::wcstoul(first, &separator, 10);
+    if (*first < L'0' || *first > L'9' || errno || !actual_pid || *separator != L':')
+        throw std::runtime_error("Invalid application input. Refresh and select it again.");
+    const auto* time_start = separator + 1;
+    wchar_t* end = nullptr;
+    const auto expected_start = std::wcstoull(time_start, &end, 10);
+    if (*time_start < L'0' || *time_start > L'9' || errno || !expected_start || *end)
+        throw std::runtime_error("Invalid application input. Refresh and select it again.");
+
+    ProcessHandle process(OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, actual_pid));
+    FILETIME created{}, exited{}, kernel{}, user{};
+    if (!process || !GetProcessTimes(process.get(), &created, &exited, &kernel, &user) ||
+        ((static_cast<std::uint64_t>(created.dwHighDateTime) << 32) | created.dwLowDateTime) != expected_start ||
+        WaitForSingleObject(process.get(), 0) != WAIT_TIMEOUT)
+        throw std::runtime_error("The selected application is no longer available. Refresh and select it again.");
+    if (includes_this_process(actual_pid))
+        throw std::runtime_error("The selected application includes this AuralWeave instance.");
+    pid = actual_pid;
+    return process;
+}
+
+class ApplicationActivation final : public Microsoft::WRL::RuntimeClass<
+    Microsoft::WRL::RuntimeClassFlags<Microsoft::WRL::ClassicCom>,
+    IActivateAudioInterfaceCompletionHandler, Microsoft::WRL::FtmBase> {
+public:
+    Event ready;
+    AUDIOCLIENT_ACTIVATION_PARAMS config{};
+    PROPVARIANT request{};
+    HRESULT status{E_PENDING};
+    ComPtr<IUnknown> audio;
+
+    HRESULT STDMETHODCALLTYPE ActivateCompleted(IActivateAudioInterfaceAsyncOperation* operation) noexcept override {
+        HRESULT result{};
+        status = operation->GetActivateResult(&result, audio.GetAddressOf());
+        if (SUCCEEDED(status)) status = result;
+        ready.signal();
+        return S_OK;
+    }
+};
+
+ComPtr<IAudioClient> open_application_audio(DWORD pid, HANDLE stop) {
+    auto activation = Microsoft::WRL::Make<ApplicationActivation>();
+    if (!activation) throw std::bad_alloc();
+    activation->config.ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK;
+    activation->config.ProcessLoopbackParams.TargetProcessId = pid;
+    activation->config.ProcessLoopbackParams.ProcessLoopbackMode = PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE;
+    activation->request.vt = VT_BLOB;
+    activation->request.blob.cbSize = sizeof(activation->config);
+    activation->request.blob.pBlobData = reinterpret_cast<BYTE*>(&activation->config);
+    ComPtr<IActivateAudioInterfaceAsyncOperation> operation;
+    checked(ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, __uuidof(IAudioClient),
+        &activation->request, activation.Get(), &operation), "Request application audio");
+    const HANDLE events[]{stop, activation->ready.get()};
+    if (WaitForMultipleObjects(2, events, FALSE, 2000) != WAIT_OBJECT_0 + 1)
+        throw std::runtime_error("Application audio did not open in time.");
+    checked(activation->status, "Open application audio");
+    ComPtr<IAudioClient> client;
+    checked(activation->audio.As(&client), "Get application audio client");
+    return client;
+}
 
 struct MixFormat final {
     WAVEFORMATEX* data{};
@@ -152,8 +255,9 @@ public:
         stop();
         const std::wstring source_name(source);
         if (!source_name.starts_with(L"capture:") &&
-            !source_name.starts_with(L"loopback:")) {
-            fail(L"Source must be capture: or loopback:");
+            !source_name.starts_with(L"loopback:") &&
+            !source_name.starts_with(application_prefix)) {
+            fail(L"Choose a device or application input.");
             return false;
         }
         std::set<std::wstring> used;
@@ -400,15 +504,23 @@ private:
                                  IID_PPV_ARGS(&enumerator)), "CoCreateInstance MMDeviceEnumerator");
 
         const bool loopback = source_.starts_with(L"loopback:");
-        const std::wstring endpoint = source_.substr(loopback ? 9 : 8);
+        const bool application = source_.starts_with(application_prefix);
         ComPtr<IMMDevice> input_device;
-        checked(enumerator->GetDevice(endpoint.c_str(), &input_device), "Get capture device");
         ComPtr<IAudioClient> capture;
-        checked(input_device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
-                                       &capture), "Activate capture IAudioClient");
         MixFormat capture_mix;
-        checked(capture->GetMixFormat(&capture_mix.data), "Get capture mix format");
-        const auto in_format = format_info(capture_mix.data);
+        ProcessHandle application_process;
+        if (application) {
+            DWORD pid{};
+            application_process = open_application(source_, pid);
+            capture = open_application_audio(pid, stop_.get());
+        } else {
+            const auto endpoint = source_.substr(loopback ? 9 : 8);
+            checked(enumerator->GetDevice(endpoint.c_str(), &input_device), "Get capture device");
+            checked(input_device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
+                                           &capture), "Activate capture IAudioClient");
+            checked(capture->GetMixFormat(&capture_mix.data), "Get capture mix format");
+        }
+        const auto in_format = format_info(application ? &application_format : capture_mix.data);
         {
             std::lock_guard<std::mutex> guard(filter_mutex_);
             sample_rate_.store(in_format.rate);
@@ -423,9 +535,15 @@ private:
         auralweave::RnnoiseProcessor noise(in_format.rate, in_format.channels);
         bool noise_was_enabled = false;
         Event capture_event;
-        init_client(input_device.Get(), capture, capture_mix.data,
-                    AUDCLNT_STREAMFLAGS_EVENTCALLBACK |
-                        (loopback ? AUDCLNT_STREAMFLAGS_LOOPBACK : 0));
+        if (application) {
+            checked(capture->Initialize(AUDCLNT_SHAREMODE_SHARED,
+                AUDCLNT_STREAMFLAGS_LOOPBACK | AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM,
+                0, 0, &application_format, nullptr), "Initialize application audio");
+        } else {
+            init_client(input_device.Get(), capture, capture_mix.data,
+                        AUDCLNT_STREAMFLAGS_EVENTCALLBACK |
+                            (loopback ? AUDCLNT_STREAMFLAGS_LOOPBACK : 0));
+        }
         checked(capture->SetEventHandle(capture_event.get()), "Set capture event");
         ComPtr<IAudioCaptureClient> reader;
         checked(capture->GetService(IID_PPV_ARGS(&reader)), "Get capture client");
@@ -467,6 +585,7 @@ private:
         state_.store(2);
 
         std::vector<HANDLE> events{stop_.get(), capture_event.get()};
+        if (application_process) events.push_back(application_process.get());
         const auto render_event_base = events.size();
         for (const auto& sink : sinks_) events.push_back(sink.render_event->get());
 
@@ -572,6 +691,7 @@ private:
                     "Render ReleaseBuffer");
         };
 
+        bool application_closed = false;
         for (;;) {
             const DWORD result = WaitForMultipleObjects(
                 static_cast<DWORD>(events.size()), events.data(), FALSE, 150u);
@@ -582,7 +702,10 @@ private:
                 throw std::runtime_error("Unexpected WASAPI event index");
 
             const std::size_t event_index = static_cast<std::size_t>(result - WAIT_OBJECT_0);
-            if (event_index == 1) {
+            if (application_process && event_index == 2) {
+                application_closed = true;
+                break;
+            } else if (event_index == 1) {
                 capture_available();
             } else {
                 render_ready(sinks_[event_index - render_event_base]);
@@ -590,6 +713,8 @@ private:
         }
         capture->Stop();
         for (auto& sink : sinks_) sink.client->Stop();
+        if (application_closed)
+            throw std::runtime_error("The selected application closed. Select it again to restart the route.");
     }
 };
 

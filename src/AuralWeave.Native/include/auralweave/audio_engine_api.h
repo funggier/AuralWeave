@@ -10,7 +10,8 @@
 
 // Stable C ABI for an isolated native WASAPI streaming prototype.
 // Result 0 = failure, 1 = success. Caller owns aw_create/aw_destroy lifetime.
-// Source: "capture:<MMDevice ID>" or "loopback:<MMDevice ID>".
+// Source: "capture:<MMDevice ID>", "loopback:<MMDevice ID>",
+// or "application:<PID>:<creation FILETIME>".
 // Render devices: raw Windows IMMDevice endpoint IDs.
 AW_API void* aw_create() noexcept;
 AW_API void aw_destroy(void* handle) noexcept;
@@ -79,6 +80,8 @@ AW_API void aw_last_error(void* handle, wchar_t* buffer, std::size_t capacity) n
 // Native Windows Core Audio endpoints (kind 0=capture, 1=render).
 // Query names/IDs, default endpoint and supported shared mix rate/channels.
 AW_API int aw_endpoint_count(int kind) noexcept;
+// Returns the available process count and writes up to capacity playback-session PIDs.
+AW_API int aw_audio_session_processes(int* ids, int capacity) noexcept;
 AW_API int aw_endpoint_get(int kind, int index,
                            wchar_t* id, std::size_t id_capacity,
                            wchar_t* name, std::size_t name_capacity,
