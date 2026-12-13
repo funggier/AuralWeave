@@ -94,6 +94,12 @@ public sealed class NativeWasapiAudioRoute : IDisposable
                     parameters[offset + 3] = stage.MixToMono ? 1f : 0f;
                     parameters[offset + 4] = (float)deepFilter.Model;
                     break;
+                case FilterKind.StereoSwap:
+                    var stereoSwap = stage.StereoSwap ?? StereoSwapSettings.Default;
+                    parameters[offset] = stereoSwap.LeftGain;
+                    parameters[offset + 1] = stereoSwap.RightGain;
+                    parameters[offset + 2] = stereoSwap.AdjustOutputGain ? 1f : 0f;
+                    break;
                 case FilterKind.Equalizer:
                     var eq = stage.Equalizer ?? EqualizerSettings.Flat;
                     parameters[offset] = eq.LowDb;

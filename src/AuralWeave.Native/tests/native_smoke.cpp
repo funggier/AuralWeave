@@ -282,6 +282,34 @@ static void check_vst2_reverb(const wchar_t* path) {
     expect(clean[0] == .13F && clean[1] == -.27F, "retired VST graph snapshots bypass closed effects");
 }
 
+static void check_stereo_swap() {
+    const FilterSpec stereo_swap{FilterKind::stereo_swap, 0.5F, true, {2.0F, 1.0F}};
+    expect(valid_filter_spec(stereo_swap) &&
+           !valid_filter_spec({FilterKind::stereo_swap, -0.01F, true, {1.0F}}) &&
+           !valid_filter_spec({FilterKind::stereo_swap, 1.0F, true, {2.01F}}) &&
+           !valid_filter_spec({FilterKind::stereo_swap, 1.0F, true, {1.0F, 2.0F}}),
+           "Stereo Swap validates both output gains and the gain mode");
+
+    FilterChain swap_first(48000, 2, {stereo_swap});
+    FilterChain swap_second(48000, 2, {{FilterKind::stereo_swap, 0.0F, true, {1.5F, 0.0F}}});
+    const std::array<float, 4> stereo{0.25F, 0.0F, 0.0F, -0.5F};
+    auto first = stereo;
+    auto second = stereo;
+    swap_first.process(first.data(), first.size() / 2);
+    swap_second.process(second.data(), second.size() / 2);
+    expect(first == std::array{0.0F, 0.5F, -0.25F, 0.0F} &&
+           second == std::array{0.0F, 0.25F, -0.5F, 0.0F},
+           "Stereo Swap applies gains after swapping only in the graph with gain adjustment enabled");
+
+    FilterChain swap_disabled(48000, 2, {{FilterKind::stereo_swap, 0.0F, false, {0.0F}}});
+    FilterChain swap_mono(48000, 1, {stereo_swap});
+    auto disabled = stereo;
+    auto mono = stereo;
+    swap_disabled.process(disabled.data(), disabled.size() / 2);
+    swap_mono.process(mono.data(), mono.size());
+    expect(disabled == stereo && mono == stereo, "Stereo Swap bypasses mono and disabled stages");
+}
+
 int wmain(int argc, wchar_t* argv[]) {
     try {
         if (argc == 3 && std::wstring_view(argv[1]) == L"--vst-reverb") {
@@ -312,6 +340,8 @@ int wmain(int argc, wchar_t* argv[]) {
         direct.process(direct_pcm.data(), 2);
         expect(direct.empty() && direct_pcm[0] == 0.3F && direct_pcm[3] == -0.9F,
                "zero filters preserves PCM unchanged");
+
+        check_stereo_swap();
 
         FilterChain gain_twice(48000, 1, {
             {FilterKind::gain, 0.5F, true},

@@ -18,6 +18,7 @@ Sound Input -> Filter 01 -> Filter 02 -> ... -> Filter N -> Multi-Output Distrib
 | Type | Parameter and default | Processing |
 | --- | --- | --- |
 | Gain | gain 1.00x (range 0.00x to 2.00x) | linear gain with clipping to [-1, 1] |
+| Stereo Swap | **Adjust output gain** defaults to off. Left and right gains default to 1.00x (0.00x to 2.00x). | Swaps stereo input channels. When gain adjustment is on, each output channel uses its own gain. Mono input passes through. |
 | RNNoise Standard | fixed model | Xiph v0.1.1 at 48 kHz, 480-sample frames, per-stage state |
 | Noise Gate | threshold -45 dB (range -80 to 0 dB) | basic envelope gate; 5 ms attack, 80 ms release |
 | Limiter | ceiling -1 dBFS (range -24 to 0 dBFS) | zero-lookahead peak ceiling, 100 ms recovery |
@@ -33,7 +34,7 @@ A [VST Plugin card](VST_PLUGINS.md) applies an installed 64-bit VST2 or VST3 eff
 ## Processing architecture
 
 - WPF manages the list of `FilterStage` records with UUIDs and presents controls.
-- `AuralWeave.Audio.Windows` validates the list and sends ordered kinds/parameters/enabled flags through the versioned C ABI function `aw_set_filter_chain_v4`. The earlier entry points remain available for supported filter kinds.
+- `AuralWeave.Audio.Windows` validates the list and sends ordered kinds/parameters/enabled flags through the versioned C ABI function `aw_set_filter_chain_v5`. The earlier entry points remain available for supported filter kinds.
 - The Native C++ route prepares the new `FilterChain` outside the packet-processing callback, then atomically publishes a shared graph pointer. Capture packets process the selected graph in order.
 - Audio frames always pass through Native WASAPI, with output fan-out to selected device endpoints.
 - For RNNoise frames and device mix-rate conversion the native code continues using its bounded resampling adapters.

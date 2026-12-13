@@ -45,6 +45,9 @@ bool valid_filter_spec(const FilterSpec& spec) noexcept {
     const auto& [second, third, fourth, fifth, sixth, seventh] = spec.additional;
     switch (spec.kind) {
         case FilterKind::gain: return spec.parameter >= 0.0F && spec.parameter <= 2.0F;
+        case FilterKind::stereo_swap:
+            return spec.parameter >= 0.0F && spec.parameter <= 2.0F &&
+                second >= 0.0F && second <= 2.0F && (third == 0.0F || third == 1.0F);
         case FilterKind::rnnoise:
         case FilterKind::deepfilternet3:
             return (spec.kind == FilterKind::rnnoise ? spec.parameter == 0.0F :
@@ -149,6 +152,18 @@ void FilterChain::process(float* samples, std::size_t frames) noexcept {
                 for (std::size_t i = 0; i < frames * channels_; ++i)
                     samples[i] = std::clamp(samples[i] * parameter, -1.0F, 1.0F);
                 break;
+            case FilterKind::stereo_swap: {
+                if (channels_ != 2) break;
+                const bool adjust_gain = stage.spec.additional[1] == 1.0F;
+                const float left_gain = adjust_gain ? parameter : 1.0F;
+                const float right_gain = adjust_gain ? stage.spec.additional[0] : 1.0F;
+                for (std::size_t i = 0; i < 2 * frames; i += 2) {
+                    const float left_input = samples[i];
+                    samples[i] = samples[i + 1] * left_gain;
+                    samples[i + 1] = left_input * right_gain;
+                }
+                break;
+            }
             case FilterKind::rnnoise:
                 if (!stage.previously_enabled) stage.noise->reset();
                 process_denoiser(*stage.noise, samples, frames, stage.mix_to_mono);

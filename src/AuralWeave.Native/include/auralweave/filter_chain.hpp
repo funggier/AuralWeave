@@ -15,7 +15,8 @@ namespace auralweave {
 // Blank/unselected slots are OMITTED from the native graph.
 enum class FilterKind : int {
     gain = 1, rnnoise = 2, noise_gate = 3, limiter = 4, equalizer = 5,
-    compressor = 6, equalizer_5_band = 8, equalizer_7_band = 9, vst2 = 10, deepfilternet3 = 11
+    compressor = 6, equalizer_5_band = 8, equalizer_7_band = 9, vst2 = 10, deepfilternet3 = 11,
+    stereo_swap = 12
 };
 
 struct FilterSpec {

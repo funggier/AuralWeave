@@ -17,7 +17,8 @@ public enum FilterKind
     Equalizer5Band = 8,
     Equalizer7Band = 9,
     Vst2 = 10,
-    DeepFilterNet3 = 11
+    DeepFilterNet3 = 11,
+    StereoSwap = 12
 }
 
 // ABI choices: zero is the default High Quality FIR, including old filter presets.
@@ -58,6 +59,18 @@ public sealed record CompressorSettings(
     public static CompressorSettings Default { get; } = new(-18f, 3f, 10f, 100f, 0f);
 }
 
+public sealed record StereoSwapSettings(
+    float LeftGain = 1f, float RightGain = 1f, bool AdjustOutputGain = false)
+{
+    public const float MinGain = 0f;
+    public const float MaxGain = 2f;
+    public static StereoSwapSettings Default { get; } = new();
+
+    public bool IsValid() =>
+        LeftGain is >= MinGain and <= MaxGain &&
+        RightGain is >= MinGain and <= MaxGain;
+}
+
 public sealed record VstPluginReference(string Path, string Sha256)
 {
     public bool IsValid() =>
@@ -82,7 +95,8 @@ public sealed record FilterStage(
     RnnoiseResamplingQuality RnnoiseQuality = RnnoiseResamplingQuality.HighQuality,
     float RnnoiseHighBandPercent = 0f,
     DeepFilterNetSettings? DeepFilterNet = null,
-    bool MixToMono = false)
+    bool MixToMono = false,
+    StereoSwapSettings? StereoSwap = null)
 {
     public static int ExtendedEqualizerBandCount(FilterKind kind) => kind switch
     {
@@ -123,6 +137,8 @@ public static class FilterStageRules
                   !RnnoiseModelCatalog.IsValidId(stage.RnnoiseModelId))) ||
                 (stage.DeepFilterNet is { } deepFilter &&
                  (stage.Kind != FilterKind.DeepFilterNet3 || !deepFilter.IsValid())) ||
+                (stage.StereoSwap is { } stereoSwap &&
+                 (stage.Kind != FilterKind.StereoSwap || !stereoSwap.IsValid())) ||
                 (stage.MixToMono && stage.Kind is not (FilterKind.RnnoiseStandard or FilterKind.DeepFilterNet3)) ||
                 !Enum.IsDefined(stage.RnnoiseQuality) ||
                 !float.IsFinite(stage.RnnoiseHighBandPercent) ||
@@ -140,6 +156,7 @@ public static class FilterStageRules
                 FilterKind.None => true,
                 FilterKind.Vst2 => stage.Parameter == 0f,
                 FilterKind.Gain => stage.Parameter is >= 0f and <= 2f,
+                FilterKind.StereoSwap => stage.Parameter == 0f,
                 FilterKind.RnnoiseStandard => stage.Parameter == 0f,
                 FilterKind.DeepFilterNet3 => stage.Parameter is >= 0f and <= 100f,
                 FilterKind.NoiseGate => stage.Parameter is >= -80f and <= 0f,

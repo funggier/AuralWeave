@@ -24,6 +24,7 @@ public partial class MainWindow : Window
     [
         new(FilterKind.None, "Choose filter..."),
         new(FilterKind.Gain, "Gain"),
+        new(FilterKind.StereoSwap, "Stereo Swap"),
         new(FilterKind.RnnoiseStandard, "RNNoise"),
         new(FilterKind.DeepFilterNet3, "DeepFilterNet3"),
         new(FilterKind.NoiseGate, "Noise Gate"),
@@ -574,6 +575,9 @@ public partial class MainWindow : Window
                 Slider("Gain level", filter.Parameter, 0, 2, 0.01, "x",
                     (stage, value) => stage with { Parameter = value });
                 break;
+            case FilterKind.StereoSwap:
+                BuildStereoSwapSettings(panel, filter);
+                break;
             case FilterKind.NoiseGate:
                 Slider("Threshold", filter.Parameter, -80, 0, 0.5, "dBFS",
                     (stage, value) => stage with { Parameter = value });
@@ -628,6 +632,41 @@ public partial class MainWindow : Window
                     { Compressor = (stage.Compressor ?? CompressorSettings.Default) with { MakeupDb = value } });
                 break;
         }
+    }
+
+    private void BuildStereoSwapSettings(Panel panel, FilterStage filter)
+    {
+        var settings = filter.StereoSwap ?? StereoSwapSettings.Default;
+        var adjustGain = new CheckBox
+        {
+            Content = "Adjust output gain",
+            IsChecked = settings.AdjustOutputGain,
+            Margin = new Thickness(8, 8, 8, 4)
+        };
+        System.Windows.Automation.AutomationProperties.SetName(adjustGain, "Adjust output gain");
+        panel.Children.Add(adjustGain);
+
+        void Update(Func<StereoSwapSettings, StereoSwapSettings> change) =>
+            QueueFilterSettings(filter.Id, stage => stage with
+            { StereoSwap = change(stage.StereoSwap ?? StereoSwapSettings.Default) });
+
+        RoutedEventHandler updateGainMode = (_, _) =>
+            Update(current => current with { AdjustOutputGain = adjustGain.IsChecked == true });
+        adjustGain.Checked += updateGainMode;
+        adjustGain.Unchecked += updateGainMode;
+
+        var gains = new StackPanel();
+        gains.SetBinding(IsEnabledProperty, new Binding(nameof(CheckBox.IsChecked))
+        {
+            Source = adjustGain
+        });
+        gains.Children.Add(MakeFilterSlider("Left output gain", settings.LeftGain,
+            StereoSwapSettings.MinGain, StereoSwapSettings.MaxGain, 0.01, "x",
+            value => Update(current => current with { LeftGain = value })));
+        gains.Children.Add(MakeFilterSlider("Right output gain", settings.RightGain,
+            StereoSwapSettings.MinGain, StereoSwapSettings.MaxGain, 0.01, "x",
+            value => Update(current => current with { RightGain = value })));
+        panel.Children.Add(gains);
     }
 
     private static Grid MakeFilterSlider(string label, float value, double min, double max,

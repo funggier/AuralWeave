@@ -18,6 +18,8 @@ Presets with the standard **DeepFilterNet3** stage use schema 9. They store the 
 
 Presets using **DeepFilterNet3 Low** or **Mono (Mix L/R)** in either denoiser use schema 10. The mono option averages left and right before denoising and copies the result to both channels. Presets saved with the standard model and stereo channel mode still use their earlier schema.
 
+Presets with **Stereo Swap** use schema 11 and store **Adjust output gain** and both output gain values. Turning off gain adjustment keeps the saved values available for later. Every running window maintains its own live filter chain. When two windows use the same portable folder, save a different preset name for each chain.
+
 - **SAVE:** saves named local preset; prompts before overwrite.
 - **LOAD:** selects an existing local preset and replaces the current filter chain only.
 - **IMPORT:** choose an `.awfilter` file from any folder; validate; load it; then add it to local presets, prompting before overwrite.

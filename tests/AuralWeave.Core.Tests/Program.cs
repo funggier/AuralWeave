@@ -515,6 +515,28 @@ try
         Verify(true, "Schema 9 rejects the new denoiser options");
     }
 
+    var stereoSwap = new FilterStage(Guid.NewGuid(), FilterKind.StereoSwap,
+        StereoSwap: new(0f, 1.75f, AdjustOutputGain: true));
+    var swapOnly = new FilterStage(Guid.NewGuid(), FilterKind.StereoSwap,
+        StereoSwap: new(0.25f, 1.5f));
+    var stereoPreset = advancedStore.Create("Stereo Swap and Low", [stereoSwap, swapOnly, deepLow]);
+    var stereoRestored = FilterPresetStore.Restore(FilterPresetStore.ReadFile(
+        advancedStore.Save(stereoPreset).FilePath));
+    Verify(stereoPreset.SchemaVersion == 11 &&
+           (stereoRestored[0] with { Id = stereoSwap.Id }) == stereoSwap &&
+           (stereoRestored[1] with { Id = swapOnly.Id }) == swapOnly &&
+           (stereoRestored[2] with { Id = deepLow.Id }) == deepLow,
+        "Stereo Swap presets preserve the gain mode and both gains on each card alongside denoiser settings");
+    try
+    {
+        FilterPresetStore.Validate(stereoPreset with { SchemaVersion = 10 });
+        throw new Exception("Stereo Swap unexpectedly accepted as schema 10");
+    }
+    catch (InvalidDataException)
+    {
+        Verify(true, "Schema 10 rejects Stereo Swap");
+    }
+
     var modularFilter = new FilterStage(Guid.NewGuid(), FilterKind.RnnoiseStandard,
         RnnoiseModelId: installed.Id);
     var modularPreset = new FilterPresetStore(Path.Combine(modelTestRoot, "presets"))

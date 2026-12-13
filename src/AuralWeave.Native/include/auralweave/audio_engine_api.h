@@ -55,7 +55,9 @@ AW_API int aw_set_filter_chain_v4(void* handle, const int* kinds, const float* p
 //   offset+3 = channel mode (0 preserve channels, 1 average L/R and duplicate mono output)
 // DeepFilterNet3 (kind 11) uses offset+0 for attenuation limit in dB (0 bypass).
 // DeepFilterNet3 uses offset+4 for model (0 standard, 1 Low Latency).
-// Other filter types retain unchanged meanings; legacy callers supply zeros.
+// Stereo Swap (kind 12): offset+0 = left output gain, offset+1 = right output gain (0..2).
+// offset+2 = apply gains after the swap (0 unity gain, 1 use the gains above).
+// A mono input passes through unchanged.
 AW_API int aw_set_filter_chain_v5(void* handle, const int* kinds, const float* parameters,
                                   const int* enabled, void* const* plugins,
                                   const wchar_t* const* rnnoise_paths, int count) noexcept;
